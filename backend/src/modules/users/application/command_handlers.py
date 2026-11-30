@@ -2,7 +2,7 @@ import datetime
 
 from dishka import FromDishka
 
-from src.config import Settings
+from src.config import settings
 from src.modules.users.application import handler_utils
 from src.modules.users.application.canonicalization import normalize_email
 from src.modules.users.application.dto import TokenPair
@@ -48,7 +48,6 @@ def handle_create_user(
     command: CreateUser,
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
-    settings: FromDishka[Settings],
 ):
     with uow:
         username = Username(command.username)
@@ -81,7 +80,6 @@ def handle_generate_auth_token(
     password_manager: FromDishka[PasswordManager],
     token_manager: FromDishka[TokenManager],
     refresh_token_service: FromDishka[RefreshTokenService],
-    settings: FromDishka[Settings],
 ):
     with uow:
         user = uow.user_repository.get_active_user(command.username)
@@ -108,7 +106,6 @@ def handle_refresh_access_token(
     uow: FromDishka[UnitOfWork],
     token_manager: FromDishka[TokenManager],
     refresh_token_service: FromDishka[RefreshTokenService],
-    settings: FromDishka[Settings],
 ):
     with uow:
         now = datetime.datetime.now(datetime.UTC)

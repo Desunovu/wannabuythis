@@ -2,7 +2,7 @@ import redis
 from dishka import Provider, Scope, provide
 from sqlalchemy.orm import sessionmaker
 
-from src.config import Settings
+from src.config import settings
 from src.infrastructure.cache.redis.activation_code_storage import (
     RedisActivationCodeStorage,
 )
@@ -39,7 +39,7 @@ class InfrastructureProvider(Provider):
         return Argon2PasswordManager()
 
     @provide(scope=Scope.APP)
-    def get_token_manager(self, settings: Settings) -> TokenManager:
+    def get_token_manager(self) -> TokenManager:
         return JWTManager(settings=settings)
 
     @provide(scope=Scope.APP)
@@ -51,7 +51,7 @@ class InfrastructureProvider(Provider):
         return RandomVerificationCodeGenerator()
 
     @provide(scope=Scope.APP)
-    def get_redis_client(self, settings: Settings) -> redis.Redis:
+    def get_redis_client(self) -> redis.Redis:
         return redis.Redis(
             host=settings.redis_host,
             port=settings.redis_port,
@@ -61,7 +61,7 @@ class InfrastructureProvider(Provider):
 
     @provide(scope=Scope.APP)
     def get_activation_code_storage(
-        self, redis_client: redis.Redis, settings: Settings
+        self, redis_client: redis.Redis
     ) -> ActivationCodeStorage:
         return RedisActivationCodeStorage(
             redis_client=redis_client,
@@ -70,7 +70,7 @@ class InfrastructureProvider(Provider):
 
     @provide(scope=Scope.APP)
     def get_email_change_code_storage(
-        self, redis_client: redis.Redis, settings: Settings
+        self, redis_client: redis.Redis
     ) -> EmailChangeCodeStorage:
         return RedisEmailChangeCodeStorage(
             redis_client=redis_client,
@@ -78,5 +78,5 @@ class InfrastructureProvider(Provider):
         )
 
     @provide(scope=Scope.APP)
-    def get_notificator(self, settings: Settings) -> Notificator:
+    def get_notificator(self) -> Notificator:
         return EmailNotificator(settings=settings)
