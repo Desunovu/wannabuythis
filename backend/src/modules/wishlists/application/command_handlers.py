@@ -1,6 +1,6 @@
 from dishka import FromDishka
 
-from src.config import Settings
+from src.config import settings
 from src.modules.wishlists.application.validation import (
     validate_item_quantity,
     validate_items_count,
@@ -58,7 +58,6 @@ def handle_add_wishlist_item(
     command: AddWishlistItem,
     uow: FromDishka[UnitOfWork],
     uuid_generator: FromDishka[UUIDGenerator],
-    settings: FromDishka[Settings],
 ):
     validate_item_quantity(command.quantity, settings.wishlists_item_quantity_max)
 

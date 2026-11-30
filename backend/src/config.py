@@ -256,6 +256,5 @@ class Settings(BaseSettings):
 
 # One process-wide instance, created at import: declarative constraints (Pydantic
 # schemas, FastAPI Query/OpenAPI) need settings before the DI container exists.
-# Runtime code takes Settings via FromDishka[Settings] — the provider returns this
-# same object, so never construct a second Settings() (it gets its own secret_key).
+# Import this object; never construct a second Settings().
 settings = Settings()
