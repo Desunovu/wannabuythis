@@ -2,7 +2,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, clear_mappers
 
-from src.config import settings
 from src.infrastructure.database.sqlalchemy.orm import (
     start_sqlalchemy_mappers,
 )
@@ -56,9 +55,7 @@ def reset_rate_limiter():
 
 
 @pytest.fixture
-def fastapi_app_with_test_database(monkeypatch):
-    # TODO: remove monkeypatch
-    monkeypatch.setattr(settings, "env", "testing")
+def fastapi_app_with_test_database():
     test_container = create_integration_test_container()
     app = create_app(container=test_container)
 

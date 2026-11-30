@@ -1,6 +1,5 @@
 import datetime
 import secrets
-from functools import lru_cache
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
@@ -13,6 +12,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
     )
 
     # Environment
@@ -253,15 +254,8 @@ class Settings(BaseSettings):
         return v
 
 
-# Settings have two access paths: this module-level instance is read at import
-# time for declarative constraints (Pydantic schemas, FastAPI Query/OpenAPI),
-# where values must be known before the DI container exists; SettingsProvider
-# serves the same instance to runtime code. Keep runtime code on injection and
-# import this global only for import-time declarations.
-@lru_cache
-def get_settings() -> Settings:
-    """Get cached application settings"""
-    return Settings()
-
-
-settings = get_settings()
+# One process-wide instance, created at import: declarative constraints (Pydantic
+# schemas, FastAPI Query/OpenAPI) need settings before the DI container exists.
+# Runtime code takes Settings via FromDishka[Settings] — the provider returns this
+# same object, so never construct a second Settings() (it gets its own secret_key).
+settings = Settings()
