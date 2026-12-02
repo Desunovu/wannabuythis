@@ -1,6 +1,5 @@
 from dishka import Provider, Scope, provide
 
-from src.shared.application.fakes import FakeUnitOfWork
 from src.shared.application.uow import UnitOfWork
 from src.shared.ports.activation_code_storage import (
     ActivationCodeStorage,
@@ -11,6 +10,7 @@ from src.shared.ports.email_change_code_storage import (
     FakeEmailChangeCodeStorage,
 )
 from src.shared.utils.notifications.notificator import FakeEmailNotificator, Notificator
+from tests.di.fakes import FakeUnitOfWork
 
 
 class UnitTestInfrastructureProvider(Provider):
