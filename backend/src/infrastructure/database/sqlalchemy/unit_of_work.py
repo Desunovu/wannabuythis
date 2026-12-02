@@ -1,3 +1,6 @@
+from collections.abc import Iterable
+from typing import Any
+
 from sqlalchemy.orm import sessionmaker
 
 from src.infrastructure.database.sqlalchemy.repositories.refresh_token_repository import (
@@ -10,12 +13,16 @@ from src.infrastructure.database.sqlalchemy.repositories.wishlist_repository imp
     SQLAlchemyWishlistRepository,
 )
 from src.shared.application.uow import UnitOfWork
+from src.shared.ports.repository import BaseRepository
 
 
 class SQLAlchemyUnitOfWork(UnitOfWork):
     def __init__(self, session_factory: sessionmaker):
-        super().__init__()
         self.session_factory = session_factory
+
+    @property
+    def aggregate_repositories(self) -> Iterable[BaseRepository[Any]]:
+        return (self.user_repository, self.wishlist_repository)
 
     def _commit(self):
         self.session.commit()
