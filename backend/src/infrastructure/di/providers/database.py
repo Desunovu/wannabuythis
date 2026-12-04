@@ -1,4 +1,4 @@
-from typing import Iterable
+from collections.abc import Iterable
 
 from dishka import Provider, Scope, provide
 from sqlalchemy import Engine, create_engine

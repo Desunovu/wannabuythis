@@ -1,6 +1,6 @@
 import redis
 from dishka import Provider, Scope, provide
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session
 
 from src.config import settings
 from src.infrastructure.cache.redis.activation_code_storage import (
@@ -31,8 +31,8 @@ from src.shared.utils.verification_codes.verification_code_generator import (
 
 class InfrastructureProvider(Provider):
     @provide(scope=Scope.REQUEST)
-    def get_uow(self, session_factory: sessionmaker) -> UnitOfWork:
-        return SQLAlchemyUnitOfWork(session_factory)
+    def get_uow(self, session: Session) -> UnitOfWork:
+        return SQLAlchemyUnitOfWork(session)
 
     @provide(scope=Scope.APP)
     def get_password_manager(self) -> PasswordManager:
