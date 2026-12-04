@@ -21,7 +21,7 @@ class SQLAlchemyWishlistRepository(WishlistRepository):
     def _get(self, uuid: UUID, *, for_update: bool = True) -> Wishlist:
         query = self._wishlists_query().filter_by(uuid=uuid)
         if for_update:
-            query = query.with_for_update()
+            query = query.with_for_update().populate_existing()
         wishlist = query.first()
         if not wishlist:
             raise WishlistNotFound(uuid)

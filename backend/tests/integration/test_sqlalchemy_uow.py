@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from src.shared.application.exceptions import UserNotFound
@@ -57,3 +58,25 @@ class TestSQLAlchemyUnitOfWork:
                 raise Exception
 
         assert closed == [True]
+
+
+class TestLockingReads:
+    def test_locking_read_overrides_stale_identity_map(
+        self, db_session, sqlalchemy_uow, user
+    ):
+        db_session.add(user)
+        db_session.commit()
+
+        with sqlalchemy_uow:
+            sqlalchemy_uow.user_repository.get_readonly(user.username)  # auth read
+
+            db_session.execute(
+                text(
+                    "UPDATE users SET is_active = :is_active WHERE username = :username"
+                ),
+                {"is_active": False, "username": user.username},
+            )
+
+            loaded = sqlalchemy_uow.user_repository.get(user.username)  # locking read
+
+            assert loaded.is_active is False

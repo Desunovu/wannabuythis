@@ -13,7 +13,7 @@ class SQLAlchemyUserRepository(UserRepository):
     def _get_by_username(self, username: str, *, for_update: bool = True) -> User:
         query = self.session.query(User).filter_by(username=username)
         if for_update:
-            query = query.with_for_update()
+            query = query.with_for_update().populate_existing()
         user = query.first()
         if not user:
             raise UserNotFound(username=username)
