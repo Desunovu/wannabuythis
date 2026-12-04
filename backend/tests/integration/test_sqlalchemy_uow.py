@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy.orm import Session
 
 from src.shared.application.exceptions import UserNotFound
 
@@ -9,6 +10,12 @@ class TestSQLAlchemyUnitOfWork:
             assert sqlalchemy_uow.user_repository
             assert sqlalchemy_uow.refresh_token_repository
             assert sqlalchemy_uow.wishlist_repository
+
+    def test_uow_reuses_request_session(
+        self, sqlalchemy_uow, integration_test_container
+    ):
+        with sqlalchemy_uow:
+            assert sqlalchemy_uow.session is integration_test_container.get(Session)
 
     def test_uow_can_commit(self, sqlalchemy_uow, user):
         with sqlalchemy_uow:

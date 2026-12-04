@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session
 
 from src.infrastructure.database.sqlalchemy.repositories.refresh_token_repository import (
     SQLAlchemyRefreshTokenRepository,
@@ -17,8 +17,8 @@ from src.shared.ports.repository import BaseRepository
 
 
 class SQLAlchemyUnitOfWork(UnitOfWork):
-    def __init__(self, session_factory: sessionmaker):
-        self.session_factory = session_factory
+    def __init__(self, session: Session):
+        self.session = session
 
     @property
     def aggregate_repositories(self) -> Iterable[BaseRepository[Any]]:
@@ -31,7 +31,6 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
         self.session.rollback()
 
     def __enter__(self):
-        self.session = self.session_factory()
         self.user_repository = SQLAlchemyUserRepository(self.session)
         self.refresh_token_repository = SQLAlchemyRefreshTokenRepository(self.session)
         self.wishlist_repository = SQLAlchemyWishlistRepository(self.session)
