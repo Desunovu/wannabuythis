@@ -36,9 +36,9 @@ from src.shared.application.exceptions import (
 )
 
 
-def _store_refresh_token(uow, username, token, expires_in):
+def _store_refresh_token(refresh_token_store, username, token, expires_in):
     now = datetime.datetime.now(datetime.UTC)
-    uow.refresh_token_repository.add(
+    refresh_token_store.add(
         RefreshToken(
             username=username,
             token_hash=RefreshTokenService.hash_token(token),
@@ -52,10 +52,8 @@ def _issue_token_pair(mediator, username, password):
     return mediator.handle(GenerateAuthToken(username=username, password=password))
 
 
-def _assert_refresh_token_revoked(uow, raw_token):
-    stored = uow.refresh_token_repository.get_by_hash(
-        RefreshTokenService.hash_token(raw_token)
-    )
+def _assert_refresh_token_revoked(refresh_token_store, raw_token):
+    stored = refresh_token_store.get_by_hash(RefreshTokenService.hash_token(raw_token))
     assert stored is not None
     assert stored.is_revoked()
 
@@ -173,7 +171,7 @@ class TestCreateUser:
 
 class TestGenerateAuthToken:
     def test_generate_auth_token_and_get_username(
-        self, mediator, uow, user, valid_password
+        self, mediator, uow, user, valid_password, refresh_token_store
     ):
         uow.user_repository.add(user)
         token_pair = mediator.handle(
@@ -184,7 +182,7 @@ class TestGenerateAuthToken:
         )
         assert token_pair.access_token
         assert token_pair.refresh_token
-        stored_refresh_token = uow.refresh_token_repository.get_by_hash(
+        stored_refresh_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(token_pair.refresh_token)
         )
         assert stored_refresh_token is not None
@@ -252,7 +250,9 @@ class TestGenerateAuthToken:
 
 
 class TestRefreshAccessToken:
-    def test_refresh_access_token(self, mediator, uow, user, valid_password):
+    def test_refresh_access_token(
+        self, mediator, uow, user, valid_password, refresh_token_store
+    ):
         uow.user_repository.add(user)
         old_token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
@@ -264,12 +264,12 @@ class TestRefreshAccessToken:
 
         assert new_token_pair.access_token
         assert new_token_pair.refresh_token != old_token_pair.refresh_token
-        old_refresh_token = uow.refresh_token_repository.get_by_hash(
+        old_refresh_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(old_token_pair.refresh_token)
         )
         assert old_refresh_token is not None
         assert old_refresh_token.is_revoked()
-        new_refresh_token = uow.refresh_token_repository.get_by_hash(
+        new_refresh_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(new_token_pair.refresh_token)
         )
         assert new_refresh_token is not None
@@ -291,9 +291,11 @@ class TestRefreshAccessToken:
         with pytest.raises(TokenException):
             mediator.handle(RefreshAccessToken(refresh_token="unknown-token"))
 
-    def test_refresh_access_token_with_expired_token(self, mediator, uow, user):
+    def test_refresh_access_token_with_expired_token(
+        self, mediator, uow, user, refresh_token_store
+    ):
         _store_refresh_token(
-            uow=uow,
+            refresh_token_store=refresh_token_store,
             username=user.username,
             token="expired-token",
             expires_in=-datetime.timedelta(days=1),
@@ -304,10 +306,10 @@ class TestRefreshAccessToken:
             mediator.handle(RefreshAccessToken(refresh_token="expired-token"))
 
     def test_refresh_access_token_of_inactive_user(
-        self, mediator, uow, deactivated_user
+        self, mediator, uow, deactivated_user, refresh_token_store
     ):
         _store_refresh_token(
-            uow=uow,
+            refresh_token_store=refresh_token_store,
             username=deactivated_user.username,
             token="deactivated-user-token",
             expires_in=datetime.timedelta(days=1),
@@ -318,16 +320,16 @@ class TestRefreshAccessToken:
             mediator.handle(RefreshAccessToken(refresh_token="deactivated-user-token"))
 
     def test_refresh_access_token_of_inactive_user_with_revoked_token(
-        self, mediator, uow, deactivated_user
+        self, mediator, uow, deactivated_user, refresh_token_store
     ):
         _store_refresh_token(
-            uow=uow,
+            refresh_token_store=refresh_token_store,
             username=deactivated_user.username,
             token="revoked-token",
             expires_in=datetime.timedelta(days=1),
         )
         uow.user_repository.add(deactivated_user)
-        uow.refresh_token_repository.revoke(
+        refresh_token_store.revoke(
             RefreshTokenService.hash_token("revoked-token"),
             revoked_at=datetime.datetime.now(datetime.UTC),
         )
@@ -335,9 +337,11 @@ class TestRefreshAccessToken:
         with pytest.raises(TokenException):
             mediator.handle(RefreshAccessToken(refresh_token="revoked-token"))
 
-    def test_refresh_access_token_of_deleted_user(self, mediator, uow):
+    def test_refresh_access_token_of_deleted_user(
+        self, mediator, uow, refresh_token_store
+    ):
         _store_refresh_token(
-            uow=uow,
+            refresh_token_store=refresh_token_store,
             username="deleted-user",
             token="deleted-user-token",
             expires_in=datetime.timedelta(days=1),
@@ -348,7 +352,9 @@ class TestRefreshAccessToken:
 
 
 class TestRevokeRefreshToken:
-    def test_revoke_refresh_token(self, mediator, uow, user, valid_password):
+    def test_revoke_refresh_token(
+        self, mediator, uow, user, valid_password, refresh_token_store
+    ):
         uow.user_repository.add(user)
         token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
@@ -356,14 +362,14 @@ class TestRevokeRefreshToken:
 
         mediator.handle(RevokeRefreshToken(refresh_token=token_pair.refresh_token))
 
-        stored_token = uow.refresh_token_repository.get_by_hash(
+        stored_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(token_pair.refresh_token)
         )
         assert stored_token is not None
         assert stored_token.is_revoked()
 
     def test_revoke_refresh_token_is_idempotent(
-        self, mediator, uow, user, valid_password
+        self, mediator, uow, user, valid_password, refresh_token_store
     ):
         uow.user_repository.add(user)
         token_pair = mediator.handle(
@@ -371,21 +377,20 @@ class TestRevokeRefreshToken:
         )
         token_hash = RefreshTokenService.hash_token(token_pair.refresh_token)
         mediator.handle(RevokeRefreshToken(refresh_token=token_pair.refresh_token))
-        revoked_at = uow.refresh_token_repository.get_by_hash(token_hash).revoked_at
+        revoked_at = refresh_token_store.get_by_hash(token_hash).revoked_at
 
         mediator.handle(RevokeRefreshToken(refresh_token=token_pair.refresh_token))
 
-        assert (
-            uow.refresh_token_repository.get_by_hash(token_hash).revoked_at
-            == revoked_at
-        )
+        assert refresh_token_store.get_by_hash(token_hash).revoked_at == revoked_at
 
     def test_revoke_unknown_refresh_token(self, mediator):
         mediator.handle(RevokeRefreshToken(refresh_token="unknown-token"))
 
-    def test_revoke_expired_refresh_token(self, mediator, uow, user):
+    def test_revoke_expired_refresh_token(
+        self, mediator, uow, user, refresh_token_store
+    ):
         _store_refresh_token(
-            uow=uow,
+            refresh_token_store=refresh_token_store,
             username=user.username,
             token="expired-token",
             expires_in=-datetime.timedelta(days=1),
@@ -393,13 +398,13 @@ class TestRevokeRefreshToken:
 
         mediator.handle(RevokeRefreshToken(refresh_token="expired-token"))
 
-        stored_token = uow.refresh_token_repository.get_by_hash(
+        stored_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token("expired-token")
         )
         assert stored_token.is_revoked()
 
     def test_revoke_refresh_token_revokes_only_supplied_session(
-        self, mediator, uow, user, valid_password
+        self, mediator, uow, user, valid_password, refresh_token_store
     ):
         uow.user_repository.add(user)
         first_token_pair = mediator.handle(
@@ -413,7 +418,7 @@ class TestRevokeRefreshToken:
             RevokeRefreshToken(refresh_token=first_token_pair.refresh_token)
         )
 
-        second_token = uow.refresh_token_repository.get_by_hash(
+        second_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(second_token_pair.refresh_token)
         )
         assert second_token is not None
@@ -449,7 +454,13 @@ class TestChangePassword:
         assert user.password_hash != old_password_hash
 
     def test_change_password_by_admin_revokes_all_refresh_tokens(
-        self, mediator, uow, user, valid_password, valid_new_password
+        self,
+        mediator,
+        uow,
+        user,
+        valid_password,
+        valid_new_password,
+        refresh_token_store,
     ):
         uow.user_repository.add(user)
         first_token_pair = _issue_token_pair(mediator, user.username, valid_password)
@@ -462,11 +473,21 @@ class TestChangePassword:
             )
         )
 
-        _assert_refresh_token_revoked(uow, first_token_pair.refresh_token)
-        _assert_refresh_token_revoked(uow, second_token_pair.refresh_token)
+        _assert_refresh_token_revoked(
+            refresh_token_store, first_token_pair.refresh_token
+        )
+        _assert_refresh_token_revoked(
+            refresh_token_store, second_token_pair.refresh_token
+        )
 
     def test_change_password_by_user_revokes_all_refresh_tokens(
-        self, mediator, uow, user, valid_password, valid_new_password
+        self,
+        mediator,
+        uow,
+        user,
+        valid_password,
+        valid_new_password,
+        refresh_token_store,
     ):
         uow.user_repository.add(user)
         first_token_pair = _issue_token_pair(mediator, user.username, valid_password)
@@ -480,8 +501,12 @@ class TestChangePassword:
             )
         )
 
-        _assert_refresh_token_revoked(uow, first_token_pair.refresh_token)
-        _assert_refresh_token_revoked(uow, second_token_pair.refresh_token)
+        _assert_refresh_token_revoked(
+            refresh_token_store, first_token_pair.refresh_token
+        )
+        _assert_refresh_token_revoked(
+            refresh_token_store, second_token_pair.refresh_token
+        )
 
     def test_change_password_revokes_only_target_user_tokens(
         self,
@@ -491,6 +516,7 @@ class TestChangePassword:
         second_user,
         valid_password,
         valid_new_password,
+        refresh_token_store,
     ):
         uow.user_repository.add(user)
         uow.user_repository.add(second_user)
@@ -507,15 +533,24 @@ class TestChangePassword:
             )
         )
 
-        _assert_refresh_token_revoked(uow, target_token_pair.refresh_token)
-        other_token = uow.refresh_token_repository.get_by_hash(
+        _assert_refresh_token_revoked(
+            refresh_token_store, target_token_pair.refresh_token
+        )
+        other_token = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(other_token_pair.refresh_token)
         )
         assert other_token is not None
         assert not other_token.is_revoked()
 
     def test_failed_password_change_does_not_revoke_tokens(
-        self, mediator, uow, user, invalid_password, valid_password, valid_new_password
+        self,
+        mediator,
+        uow,
+        user,
+        invalid_password,
+        valid_password,
+        valid_new_password,
+        refresh_token_store,
     ):
         uow.user_repository.add(user)
         token_pair = _issue_token_pair(mediator, user.username, valid_password)
@@ -529,14 +564,20 @@ class TestChangePassword:
                 )
             )
 
-        stored = uow.refresh_token_repository.get_by_hash(
+        stored = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(token_pair.refresh_token)
         )
         assert stored is not None
         assert not stored.is_revoked()
 
     def test_invalid_new_password_does_not_revoke_tokens(
-        self, mediator, uow, user, invalid_password, valid_password
+        self,
+        mediator,
+        uow,
+        user,
+        invalid_password,
+        valid_password,
+        refresh_token_store,
     ):
         uow.user_repository.add(user)
         token_pair = _issue_token_pair(mediator, user.username, valid_password)
@@ -549,7 +590,7 @@ class TestChangePassword:
                 )
             )
 
-        stored = uow.refresh_token_repository.get_by_hash(
+        stored = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token(token_pair.refresh_token)
         )
         assert stored is not None
@@ -854,7 +895,7 @@ class TestDeactivateUser:
         assert activated_user.is_active is False
 
     def test_deactivate_user_revokes_all_refresh_tokens(
-        self, mediator, uow, activated_user, valid_password
+        self, mediator, uow, activated_user, valid_password, refresh_token_store
     ):
         uow.user_repository.add(activated_user)
         first_token_pair = _issue_token_pair(
@@ -866,14 +907,18 @@ class TestDeactivateUser:
 
         mediator.handle(DeactivateUser(username=activated_user.username))
 
-        _assert_refresh_token_revoked(uow, first_token_pair.refresh_token)
-        _assert_refresh_token_revoked(uow, second_token_pair.refresh_token)
+        _assert_refresh_token_revoked(
+            refresh_token_store, first_token_pair.refresh_token
+        )
+        _assert_refresh_token_revoked(
+            refresh_token_store, second_token_pair.refresh_token
+        )
 
     def test_deactivate_non_active_user_does_not_revoke_tokens(
-        self, mediator, uow, deactivated_user
+        self, mediator, uow, deactivated_user, refresh_token_store
     ):
         _store_refresh_token(
-            uow=uow,
+            refresh_token_store=refresh_token_store,
             username=deactivated_user.username,
             token="inactive-user-token",
             expires_in=datetime.timedelta(days=1),
@@ -883,7 +928,7 @@ class TestDeactivateUser:
         with pytest.raises(UserAlreadyDeactivated):
             mediator.handle(DeactivateUser(username=deactivated_user.username))
 
-        stored = uow.refresh_token_repository.get_by_hash(
+        stored = refresh_token_store.get_by_hash(
             RefreshTokenService.hash_token("inactive-user-token")
         )
         assert stored is not None

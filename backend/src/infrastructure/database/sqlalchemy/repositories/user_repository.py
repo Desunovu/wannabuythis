@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from src.modules.users.domain.model import User
-from src.modules.users.infrastructure.user_repository import UserRepository
+from src.modules.users.ports.user_repository import UserRepository
 from src.shared.application.exceptions import UserNotFound
 
 

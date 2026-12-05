@@ -1,22 +1,27 @@
 from dishka import Provider, Scope, provide
 
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.uow import UnitOfWork
-from src.shared.ports.activation_code_storage import (
-    ActivationCodeStorage,
+from src.shared.ports.activation_code_storage import ActivationCodeStorage
+from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
+from src.shared.utils.notifications.notificator import Notificator
+from tests.fakes import (
     FakeActivationCodeStorage,
-)
-from src.shared.ports.email_change_code_storage import (
-    EmailChangeCodeStorage,
     FakeEmailChangeCodeStorage,
+    FakeEmailNotificator,
+    FakeRefreshTokenStore,
+    FakeUnitOfWork,
 )
-from src.shared.utils.notifications.notificator import FakeEmailNotificator, Notificator
-from tests.di.fakes import FakeUnitOfWork
 
 
 class UnitTestInfrastructureProvider(Provider):
     @provide(scope=Scope.REQUEST)
     def get_uow(self) -> UnitOfWork:
         return FakeUnitOfWork()
+
+    @provide(scope=Scope.REQUEST)
+    def get_refresh_token_store(self) -> RefreshTokenStore:
+        return FakeRefreshTokenStore()
 
     @provide(scope=Scope.APP)
     def get_activation_code_storage(self) -> ActivationCodeStorage:

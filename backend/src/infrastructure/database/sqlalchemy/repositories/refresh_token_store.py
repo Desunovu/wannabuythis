@@ -8,13 +8,11 @@ from sqlalchemy.orm import Session
 
 from src.infrastructure.database.sqlalchemy.orm import refresh_tokens
 from src.modules.users.domain.tokens import RefreshToken
-from src.modules.users.infrastructure.refresh_token_repository import (
-    RefreshTokenRepository,
-)
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 
 
 @final
-class SQLAlchemyRefreshTokenRepository(RefreshTokenRepository):
+class SQLAlchemyRefreshTokenStore(RefreshTokenStore):
     def __init__(self, session: Session):
         super().__init__()
         self.session = session

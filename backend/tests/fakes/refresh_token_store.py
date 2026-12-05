@@ -1,31 +1,10 @@
-import abc
 import datetime
 
 from src.modules.users.domain.tokens import RefreshToken
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 
 
-class RefreshTokenRepository(abc.ABC):
-    @abc.abstractmethod
-    def add(self, refresh_token: RefreshToken) -> None: ...
-
-    @abc.abstractmethod
-    def get_by_hash(self, token_hash: str) -> RefreshToken | None: ...
-
-    @abc.abstractmethod
-    def revoke(self, token_hash: str, revoked_at: datetime.datetime) -> None: ...
-
-    @abc.abstractmethod
-    def revoke_if_active(
-        self, token_hash: str, revoked_at: datetime.datetime
-    ) -> bool: ...
-
-    @abc.abstractmethod
-    def revoke_all_for_user(
-        self, username: str, revoked_at: datetime.datetime
-    ) -> None: ...
-
-
-class FakeRefreshTokenRepository(RefreshTokenRepository):
+class FakeRefreshTokenStore(RefreshTokenStore):
     """In-memory implementation for unit tests."""
 
     def __init__(self):

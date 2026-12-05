@@ -3,9 +3,6 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from src.infrastructure.database.sqlalchemy.repositories.refresh_token_repository import (
-    SQLAlchemyRefreshTokenRepository,
-)
 from src.infrastructure.database.sqlalchemy.repositories.user_repository import (
     SQLAlchemyUserRepository,
 )
@@ -34,6 +31,5 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
 
     def __enter__(self):
         self.user_repository = SQLAlchemyUserRepository(self.session)
-        self.refresh_token_repository = SQLAlchemyRefreshTokenRepository(self.session)
         self.wishlist_repository = SQLAlchemyWishlistRepository(self.session)
         return super().__enter__()

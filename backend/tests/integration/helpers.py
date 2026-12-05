@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from src.config import settings
 from src.modules.users.domain.model import User
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.modules.wishlists.domain.model import Wishlist
 from src.shared.application.uow import UnitOfWork
 from src.shared.utils.auth.token_manager import TokenManager
@@ -26,6 +27,14 @@ def app_uow(client: TestClient) -> Generator[UnitOfWork]:
         uow = request_container.get(UnitOfWork)
         with uow:
             yield uow
+
+
+@contextmanager
+def app_refresh_token_store(client: TestClient) -> Generator[RefreshTokenStore]:
+    """Open the refresh token store bound to the application's request container."""
+    container = _get_container(client)
+    with container() as request_container:
+        yield request_container.get(RefreshTokenStore)
 
 
 def add_user_to_db(client: TestClient, user: User) -> None:

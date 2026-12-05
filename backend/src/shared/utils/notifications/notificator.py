@@ -1,13 +1,10 @@
 import abc
-import logging
 from email.message import EmailMessage
 from email.policy import SMTP as SMTP_POLICY
 from email.utils import formatdate, make_msgid
 from smtplib import SMTP
 
 from src.config import Settings
-
-logger = logging.getLogger(__name__)
 
 
 class Notificator(abc.ABC):
@@ -56,15 +53,3 @@ class EmailNotificator(Notificator):
             if self._smtp_username:
                 smtp.login(self._smtp_username, self._smtp_password or "")
             smtp.send_message(msg)
-
-
-class FakeEmailNotificator(Notificator):
-    """Test/development double that logs emails instead of sending them."""
-
-    def send_notification(self, email: str, subject: str, message: str) -> None:
-        logger.info(
-            "Fake email notificator: %s, %s, %s",
-            email,
-            subject,
-            message,
-        )

@@ -10,7 +10,8 @@ from src.infrastructure.cache.redis.email_change_code_storage import (
 )
 from src.shared.ports.activation_code_storage import ActivationCodeStorage
 from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
-from src.shared.utils.notifications.notificator import FakeEmailNotificator, Notificator
+from src.shared.utils.notifications.notificator import Notificator
+from tests.fakes import FakeEmailNotificator
 
 
 class IntegrationTestInfrastructureProvider(Provider):

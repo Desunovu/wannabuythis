@@ -1,5 +1,6 @@
 import pytest
 
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.mediator import Mediator
 from src.shared.application.uow import UnitOfWork
 from src.shared.ports.activation_code_storage import ActivationCodeStorage
@@ -31,6 +32,11 @@ def mediator(unit_test_request_container) -> Mediator:
 @pytest.fixture
 def uow(unit_test_request_container) -> UnitOfWork:
     return unit_test_request_container.get(UnitOfWork)
+
+
+@pytest.fixture
+def refresh_token_store(unit_test_request_container) -> RefreshTokenStore:
+    return unit_test_request_container.get(RefreshTokenStore)
 
 
 @pytest.fixture
