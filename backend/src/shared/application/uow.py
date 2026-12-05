@@ -44,4 +44,5 @@ class UnitOfWork(abc.ABC):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        # A completed commit makes this a no-op; uncommitted changes are discarded.
         self._rollback()

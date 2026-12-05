@@ -1,12 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session, clear_mappers
+from sqlalchemy.orm import Session, clear_mappers, sessionmaker
 
 from src.infrastructure.database.sqlalchemy.orm import (
     start_sqlalchemy_mappers,
 )
 from src.infrastructure.entrypoints.fastapi.app import create_app
 from src.infrastructure.entrypoints.fastapi.limiter import limiter
+from src.modules.wishlists.domain.model import Wishlist
 from src.shared.application.uow import UnitOfWork
 from tests.di.container import create_integration_test_container
 from tests.integration.helpers import (
@@ -35,6 +36,26 @@ def sqlalchemy_uow(integration_test_container) -> UnitOfWork:
 def db_session(integration_test_container) -> Session:
     """Session bound to the same test database as sqlalchemy_uow."""
     return integration_test_container.get(Session)
+
+
+@pytest.fixture
+def fresh_db_session(integration_test_container) -> Session:
+    """A new session with an empty identity map, like a new request."""
+    session = integration_test_container.get(sessionmaker)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def persisted_wishlist(sqlalchemy_uow, user, populated_wishlist) -> Wishlist:
+    """A populated wishlist stored in the test database."""
+    with sqlalchemy_uow:
+        sqlalchemy_uow.user_repository.add(user)
+        sqlalchemy_uow.wishlist_repository.add(populated_wishlist)
+        sqlalchemy_uow.commit()
+    return populated_wishlist
 
 
 @pytest.fixture

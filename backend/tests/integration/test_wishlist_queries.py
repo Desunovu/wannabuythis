@@ -88,10 +88,8 @@ class TestWishlistQueries:
         # One SELECT for wishlists plus one selectinload for their items.
         assert len(select_statements) == 2
 
-    def test_items_are_never_loaded_lazily(self, sqlalchemy_uow, db_session, user):
-        wishlist = seed_owned_wishlists(sqlalchemy_uow, user)[0]
-
-        loaded = db_session.get(Wishlist, wishlist.uuid)
+    def test_items_are_never_loaded_lazily(self, persisted_wishlist, fresh_db_session):
+        loaded = fresh_db_session.get(Wishlist, persisted_wishlist.uuid)
 
         assert loaded is not None
         with pytest.raises(InvalidRequestError):

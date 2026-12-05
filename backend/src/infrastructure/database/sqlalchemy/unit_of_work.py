@@ -17,6 +17,8 @@ from src.shared.ports.repository import BaseRepository
 
 
 class SQLAlchemyUnitOfWork(UnitOfWork):
+    """Transaction boundary over a request-scoped Session."""
+
     def __init__(self, session: Session):
         self.session = session
 
@@ -35,10 +37,3 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
         self.refresh_token_repository = SQLAlchemyRefreshTokenRepository(self.session)
         self.wishlist_repository = SQLAlchemyWishlistRepository(self.session)
         return super().__enter__()
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        try:
-            if exc_type is not None:
-                self._rollback()
-        finally:
-            self.session.close()
