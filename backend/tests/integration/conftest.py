@@ -7,6 +7,7 @@ from src.infrastructure.database.sqlalchemy.orm import (
 )
 from src.infrastructure.entrypoints.fastapi.app import create_app
 from src.infrastructure.entrypoints.fastapi.limiter import limiter
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.modules.wishlists.domain.model import Wishlist
 from src.shared.application.uow import UnitOfWork
 from tests.di.container import create_integration_test_container
@@ -30,6 +31,11 @@ def integration_test_container():
 @pytest.fixture
 def sqlalchemy_uow(integration_test_container) -> UnitOfWork:
     return integration_test_container.get(UnitOfWork)
+
+
+@pytest.fixture
+def refresh_token_store(integration_test_container) -> RefreshTokenStore:
+    return integration_test_container.get(RefreshTokenStore)
 
 
 @pytest.fixture

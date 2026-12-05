@@ -5,18 +5,12 @@ from typing import TYPE_CHECKING, Any
 from src.shared.ports.repository import BaseRepository
 
 if TYPE_CHECKING:
-    from src.modules.users.infrastructure.refresh_token_repository import (
-        RefreshTokenRepository,
-    )
-    from src.modules.users.infrastructure.user_repository import UserRepository
-    from src.modules.wishlists.infrastructure.wishlist_repository import (
-        WishlistRepository,
-    )
+    from src.modules.users.ports.user_repository import UserRepository
+    from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 
 
 class UnitOfWork(abc.ABC):
     user_repository: "UserRepository"
-    refresh_token_repository: "RefreshTokenRepository"
     wishlist_repository: "WishlistRepository"
 
     @property

@@ -9,7 +9,6 @@ class TestSQLAlchemyUnitOfWork:
     def test_uow_can_use_repositories(self, sqlalchemy_uow):
         with sqlalchemy_uow:
             assert sqlalchemy_uow.user_repository
-            assert sqlalchemy_uow.refresh_token_repository
             assert sqlalchemy_uow.wishlist_repository
 
     def test_uow_reuses_request_session(
@@ -39,6 +38,13 @@ class TestSQLAlchemyUnitOfWork:
 
         with pytest.raises(UserNotFound):
             _user = sqlalchemy_uow.user_repository.get(user.username)
+
+
+class TestSQLAlchemyRefreshTokenStore:
+    def test_store_reuses_request_session(
+        self, refresh_token_store, integration_test_container
+    ):
+        assert refresh_token_store.session is integration_test_container.get(Session)
 
 
 class TestLockingReads:

@@ -25,6 +25,7 @@ from src.modules.users.domain.commands import (
     RevokeRefreshToken,
 )
 from src.modules.users.domain.model import User
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.exceptions import (
     CodeVerificationError,
     TokenException,
@@ -80,6 +81,7 @@ def handle_generate_auth_token(
     password_manager: FromDishka[PasswordManager],
     token_manager: FromDishka[TokenManager],
     refresh_token_service: FromDishka[RefreshTokenService],
+    refresh_token_store: FromDishka[RefreshTokenStore],
 ):
     with uow:
         user = uow.user_repository.get_active_user(command.username)
@@ -92,7 +94,7 @@ def handle_generate_auth_token(
             username=user.username,
             lifetime=settings.refresh_token_lifetime,
         )
-        uow.refresh_token_repository.add(issued_refresh_token.record)
+        refresh_token_store.add(issued_refresh_token.record)
         uow.commit()
 
     return TokenPair(
@@ -106,11 +108,12 @@ def handle_refresh_access_token(
     uow: FromDishka[UnitOfWork],
     token_manager: FromDishka[TokenManager],
     refresh_token_service: FromDishka[RefreshTokenService],
+    refresh_token_store: FromDishka[RefreshTokenStore],
 ):
     with uow:
         now = datetime.datetime.now(datetime.UTC)
         token_hash = refresh_token_service.hash_token(command.refresh_token)
-        stored_refresh_token = uow.refresh_token_repository.get_by_hash(token_hash)
+        stored_refresh_token = refresh_token_store.get_by_hash(token_hash)
         if (
             stored_refresh_token is None
             or stored_refresh_token.is_revoked()
@@ -123,9 +126,7 @@ def handle_refresh_access_token(
         except (UserNotFound, UserNotActive) as exc:
             raise TokenException("Invalid refresh token") from exc
 
-        if not uow.refresh_token_repository.revoke_if_active(
-            token_hash, revoked_at=now
-        ):
+        if not refresh_token_store.revoke_if_active(token_hash, revoked_at=now):
             raise TokenException("Invalid refresh token")
 
         access_token = token_manager.create_access_token(
@@ -136,7 +137,7 @@ def handle_refresh_access_token(
             username=user.username,
             lifetime=settings.refresh_token_lifetime,
         )
-        uow.refresh_token_repository.add(issued_refresh_token.record)
+        refresh_token_store.add(issued_refresh_token.record)
         uow.commit()
 
     return TokenPair(
@@ -149,9 +150,10 @@ def handle_revoke_refresh_token(
     command: RevokeRefreshToken,
     uow: FromDishka[UnitOfWork],
     refresh_token_service: FromDishka[RefreshTokenService],
+    refresh_token_store: FromDishka[RefreshTokenStore],
 ):
     with uow:
-        uow.refresh_token_repository.revoke(
+        refresh_token_store.revoke(
             token_hash=refresh_token_service.hash_token(command.refresh_token),
             revoked_at=datetime.datetime.now(datetime.UTC),
         )
@@ -162,6 +164,7 @@ def handle_change_password_without_old_password(
     command: ChangePasswordWithoutOldPassword,
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
+    refresh_token_store: FromDishka[RefreshTokenStore],
 ):
     with uow:
         user = uow.user_repository.get(command.username)
@@ -170,7 +173,7 @@ def handle_change_password_without_old_password(
             password_manager=password_manager,
             new_password=command.new_password,
         )
-        uow.refresh_token_repository.revoke_all_for_user(
+        refresh_token_store.revoke_all_for_user(
             username=user.username,
             revoked_at=datetime.datetime.now(datetime.UTC),
         )
@@ -181,6 +184,7 @@ def handle_change_password_with_old_password(
     command: ChangePasswordWithOldPassword,
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
+    refresh_token_store: FromDishka[RefreshTokenStore],
 ):
     with uow:
         user = uow.user_repository.get(command.username)
@@ -192,7 +196,7 @@ def handle_change_password_with_old_password(
             new_password=command.new_password,
             password_manager=password_manager,
         )
-        uow.refresh_token_repository.revoke_all_for_user(
+        refresh_token_store.revoke_all_for_user(
             username=user.username,
             revoked_at=datetime.datetime.now(datetime.UTC),
         )
@@ -296,11 +300,15 @@ def handle_resend_activation_code(
     )
 
 
-def handle_deactivate_user(command: DeactivateUser, uow: FromDishka[UnitOfWork]):
+def handle_deactivate_user(
+    command: DeactivateUser,
+    uow: FromDishka[UnitOfWork],
+    refresh_token_store: FromDishka[RefreshTokenStore],
+):
     with uow:
         user = uow.user_repository.get(command.username)
         user.deactivate()
-        uow.refresh_token_repository.revoke_all_for_user(
+        refresh_token_store.revoke_all_for_user(
             username=user.username,
             revoked_at=datetime.datetime.now(datetime.UTC),
         )

@@ -4,7 +4,7 @@ from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.shared.utils.verification_codes.verification_code_generator import (
     VerificationCodeGenerator,
 )
-from tests.integration.helpers import app_uow
+from tests.integration.helpers import app_refresh_token_store
 
 ADMIN_USERS_URL = "/admin/users"
 AUTH_REGISTER_URL = "/auth/register"
@@ -37,16 +37,12 @@ def _email_change_code(client, username):
 
 
 class TestFastAPIUsersAdminRoutes:
-    def test_activate_user(
-        self, admin_client_with_deactivated_user, deactivated_user
-    ):
+    def test_activate_user(self, admin_client_with_deactivated_user, deactivated_user):
         url = f"{ADMIN_USERS_URL}/{deactivated_user.username}/activate"
         response = admin_client_with_deactivated_user.patch(url)
         assert response.status_code == 200
 
-    def test_deactivate_user(
-        self, admin_client_with_activated_user, activated_user
-    ):
+    def test_deactivate_user(self, admin_client_with_activated_user, activated_user):
         url = f"{ADMIN_USERS_URL}/{activated_user.username}/deactivate"
         response = admin_client_with_activated_user.patch(url=url)
         assert response.status_code == 200
@@ -102,8 +98,8 @@ class TestFastAPIUsersAuthRoutes:
         assert token_pair["refresh_token"]
         assert token_pair["token_type"] == "bearer"
 
-        with app_uow(user_client) as uow:
-            stored_refresh_token = uow.refresh_token_repository.get_by_hash(
+        with app_refresh_token_store(user_client) as refresh_token_store:
+            stored_refresh_token = refresh_token_store.get_by_hash(
                 RefreshTokenService.hash_token(token_pair["refresh_token"])
             )
 

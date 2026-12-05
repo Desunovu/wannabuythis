@@ -9,7 +9,11 @@ from src.infrastructure.cache.redis.activation_code_storage import (
 from src.infrastructure.cache.redis.email_change_code_storage import (
     RedisEmailChangeCodeStorage,
 )
+from src.infrastructure.database.sqlalchemy.repositories.refresh_token_store import (
+    SQLAlchemyRefreshTokenStore,
+)
 from src.infrastructure.database.sqlalchemy.unit_of_work import SQLAlchemyUnitOfWork
+from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.uow import UnitOfWork
 from src.shared.ports.activation_code_storage import ActivationCodeStorage
 from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
@@ -33,6 +37,10 @@ class InfrastructureProvider(Provider):
     @provide(scope=Scope.REQUEST)
     def get_uow(self, session: Session) -> UnitOfWork:
         return SQLAlchemyUnitOfWork(session)
+
+    @provide(scope=Scope.REQUEST)
+    def get_refresh_token_store(self, session: Session) -> RefreshTokenStore:
+        return SQLAlchemyRefreshTokenStore(session)
 
     @provide(scope=Scope.APP)
     def get_password_manager(self) -> PasswordManager:
