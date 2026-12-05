@@ -1,15 +1,15 @@
-from typing import Iterable
+from collections.abc import Iterable
 
 from dishka import Provider, Scope, provide
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from src.config import Settings
+from src.config import settings
 
 
 class DatabaseProvider(Provider):
     @provide(scope=Scope.APP)
-    def get_engine(self, settings: Settings) -> Engine:
+    def get_engine(self) -> Engine:
         return create_engine(settings.postgres_uri)
 
     @provide(scope=Scope.APP)
