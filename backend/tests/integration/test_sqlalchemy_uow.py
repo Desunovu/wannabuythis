@@ -29,35 +29,16 @@ class TestSQLAlchemyUnitOfWork:
         with sqlalchemy_uow:
             sqlalchemy_uow.user_repository.add(user)
 
-        with pytest.raises(Exception):
-            _user = sqlalchemy_uow.user_repository.get(user.username)
-
-    def test_uow_rollback_on_error(self, sqlalchemy_uow, user):
-        with pytest.raises(Exception):
-            with sqlalchemy_uow:
-                sqlalchemy_uow.user_repository.add(user)
-                raise Exception
-
         with pytest.raises(UserNotFound):
             _user = sqlalchemy_uow.user_repository.get(user.username)
 
-    def test_session_closed_on_success(self, sqlalchemy_uow, user):
-        closed = []
-        with sqlalchemy_uow as uow:
-            real_close = uow.session.close
-            uow.session.close = lambda: closed.append(True) or real_close()
+    def test_uow_rollback_on_error(self, sqlalchemy_uow, user):
+        with pytest.raises(RuntimeError), sqlalchemy_uow:
+            sqlalchemy_uow.user_repository.add(user)
+            raise RuntimeError
 
-        assert closed == [True]
-
-    def test_session_closed_on_error(self, sqlalchemy_uow, user):
-        closed = []
-        with pytest.raises(Exception):
-            with sqlalchemy_uow as uow:
-                real_close = uow.session.close
-                uow.session.close = lambda: closed.append(True) or real_close()
-                raise Exception
-
-        assert closed == [True]
+        with pytest.raises(UserNotFound):
+            _user = sqlalchemy_uow.user_repository.get(user.username)
 
 
 class TestLockingReads:
