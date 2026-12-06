@@ -84,3 +84,5 @@ Types: `feat`, `fix`, `refactor`, `style`, `chore`, `test`, `docs`, `build`, `ci
 Scopes: `backend`, `frontend`.
 
 Subject only, no body. Add a body (max 3 lines) only when the diff cannot speak for itself; never narrate what changed.
+
+Always propose a commit message at the end of every change the agent makes.
