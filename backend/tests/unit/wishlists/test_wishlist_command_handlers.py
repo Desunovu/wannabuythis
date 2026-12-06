@@ -3,6 +3,7 @@ import uuid
 import pytest
 
 from src.config import settings
+from src.modules.users.domain.exceptions import UserNotFound
 from src.modules.wishlists.domain.commands import (
     AddWishlistItem,
     ArchiveWishlist,
@@ -14,13 +15,7 @@ from src.modules.wishlists.domain.commands import (
     RemoveWishlistItem,
     UnarchiveWishlist,
 )
-from src.modules.wishlists.domain.model import (
-    MeasurementUnit,
-    Priority,
-    WishlistItem,
-)
-from src.shared.application.exceptions import (
-    UserNotFound,
+from src.modules.wishlists.domain.exceptions import (
     WishlistAlreadyArchived,
     WishlistItemAlreadyPurchased,
     WishlistItemNotFound,
@@ -29,6 +24,11 @@ from src.shared.application.exceptions import (
     WishlistItemsLimitExceeded,
     WishlistNotArchived,
     WishlistNotFound,
+)
+from src.modules.wishlists.domain.model import (
+    MeasurementUnit,
+    Priority,
+    WishlistItem,
 )
 
 

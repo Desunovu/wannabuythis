@@ -2,9 +2,9 @@ import logging
 from collections.abc import Iterable
 from typing import Any, Callable
 
-from src.shared.application.exceptions import ApplicationException
 from src.shared.domain.commands import Command
 from src.shared.domain.events import DomainEvent
+from src.shared.exceptions import ApplicationException
 
 logger = logging.getLogger(__name__)
 

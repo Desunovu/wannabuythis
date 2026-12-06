@@ -13,14 +13,12 @@ from src.infrastructure.database.sqlalchemy.repositories.refresh_token_store imp
     SQLAlchemyRefreshTokenStore,
 )
 from src.infrastructure.database.sqlalchemy.unit_of_work import SQLAlchemyUnitOfWork
+from src.infrastructure.security.password_manager import Argon2PasswordManager
+from src.modules.users.ports.password_manager import PasswordManager
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.uow import UnitOfWork
 from src.shared.ports.activation_code_storage import ActivationCodeStorage
 from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
-from src.shared.utils.auth.password_manager import (
-    Argon2PasswordManager,
-    PasswordManager,
-)
 from src.shared.utils.auth.token_manager import JWTManager, TokenManager
 from src.shared.utils.generators.uuid_generator import (
     DefaultUUIDGenerator,

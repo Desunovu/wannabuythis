@@ -7,7 +7,10 @@ from src.modules.users.domain.events import (
     UserCreated,
     UserDeactivated,
 )
-from src.shared.application.exceptions import UserAlreadyActive, UserAlreadyDeactivated
+from src.modules.users.domain.exceptions import (
+    UserAlreadyActive,
+    UserAlreadyDeactivated,
+)
 from src.shared.domain.aggregates import AggregateRoot
 from src.shared.domain.username import Username
 

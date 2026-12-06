@@ -2,7 +2,7 @@ from slowapi import Limiter
 from starlette.requests import Request
 
 from src.config import settings
-from src.shared.application.exceptions import TokenException
+from src.shared.exceptions import TokenException
 from src.shared.utils.auth.token_manager import JWTManager
 
 _token_manager = JWTManager(settings)

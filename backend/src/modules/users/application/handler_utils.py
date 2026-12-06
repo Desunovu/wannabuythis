@@ -1,6 +1,6 @@
 from src.modules.users.domain.model import User
+from src.modules.users.ports.password_manager import PasswordManager
 from src.shared.ports.activation_code_storage import ActivationCodeStorage
-from src.shared.utils.auth.password_manager import PasswordManager
 from src.shared.utils.notifications.notificator import Notificator
 from src.shared.utils.verification_codes.verification_code_generator import (
     VerificationCodeGenerator,

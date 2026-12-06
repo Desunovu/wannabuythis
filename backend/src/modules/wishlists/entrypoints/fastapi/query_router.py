@@ -12,9 +12,9 @@ from src.infrastructure.entrypoints.fastapi.dependencies import (
     OptionalCurrentUserDependency,
 )
 from src.infrastructure.entrypoints.fastapi.limiter import limiter
+from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.entrypoints.fastapi.schemas import WishlistResponse
 from src.modules.wishlists.queries import wishlist_queries
-from src.shared.application.exceptions import WishlistNotFound
 
 wishlists_query_router = APIRouter(prefix="/wishlists", tags=["wishlist_queries"])
 

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from src.shared.application.exceptions import (
+from src.modules.wishlists.domain.exceptions import (
     WishlistItemQuantityInvalid,
     WishlistItemsLimitExceeded,
 )

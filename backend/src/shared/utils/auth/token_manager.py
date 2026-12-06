@@ -6,8 +6,8 @@ from typing import override
 import jwt
 
 from src.config import Settings
-from src.shared.application.exceptions import TokenException, UserInvalidName
 from src.shared.domain.username import Username
+from src.shared.exceptions import InvalidUsername, TokenException
 
 ACCESS_TOKEN_TYPE = "access"
 
@@ -65,7 +65,7 @@ class JWTManager(TokenManager):
 
         try:
             username = Username(payload.get("sub"))
-        except UserInvalidName as exc:
+        except InvalidUsername as exc:
             raise TokenException("Invalid token") from exc
 
         return AccessTokenPayload(

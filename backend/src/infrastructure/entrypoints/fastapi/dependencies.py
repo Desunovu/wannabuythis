@@ -8,15 +8,12 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from starlette.status import HTTP_403_FORBIDDEN
 
+from src.modules.users.domain.exceptions import UserNotActive, UserNotFound
 from src.modules.users.domain.model import User
 from src.modules.users.queries import user_queries
+from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.queries import wishlist_queries
-from src.shared.application.exceptions import (
-    TokenException,
-    UserNotActive,
-    UserNotFound,
-    WishlistNotFound,
-)
+from src.shared.exceptions import TokenException
 from src.shared.utils.auth.token_manager import TokenManager
 
 logger = logging.getLogger(__name__)

@@ -1,6 +1,6 @@
 from typing import Self
 
-from src.shared.application.exceptions import UserInvalidName
+from src.shared.exceptions import InvalidUsername
 
 
 def normalize_username(value: str) -> str:
@@ -15,17 +15,17 @@ class Username(str):
 
     def __new__(cls, value: object) -> Self:
         if not isinstance(value, str):
-            raise UserInvalidName("Name must be a string")
+            raise InvalidUsername("Name must be a string")
 
         canonical = normalize_username(value)
 
         if not canonical:
-            raise UserInvalidName("Name must not be empty.")
+            raise InvalidUsername("Name must not be empty.")
 
         if not canonical.isalnum():
-            raise UserInvalidName("Name can only contain alphanumeric characters.")
+            raise InvalidUsername("Name can only contain alphanumeric characters.")
 
         if not any(character.isalpha() for character in canonical):
-            raise UserInvalidName("Name must contain at least one letter.")
+            raise InvalidUsername("Name must contain at least one letter.")
 
         return super().__new__(cls, canonical)

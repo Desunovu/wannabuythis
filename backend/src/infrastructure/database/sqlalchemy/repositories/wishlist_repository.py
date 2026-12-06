@@ -2,9 +2,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session, selectinload
 
+from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.domain.model import Wishlist
 from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
-from src.shared.application.exceptions import WishlistNotFound
 
 
 class SQLAlchemyWishlistRepository(WishlistRepository):

@@ -3,6 +3,11 @@ import logging
 
 import pytest
 
+from src.modules.users.application.exceptions import (
+    CodeVerificationError,
+    PasswordValidationError,
+    PasswordVerificationError,
+)
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.domain.commands import (
     ActivateUser,
@@ -19,21 +24,17 @@ from src.modules.users.domain.commands import (
     ResendActivationCode,
     RevokeRefreshToken,
 )
-from src.modules.users.domain.tokens import RefreshToken
-from src.shared.application.exceptions import (
-    CodeVerificationError,
-    PasswordValidationError,
-    PasswordVerificationError,
-    TokenException,
+from src.modules.users.domain.exceptions import (
     UserActive,
     UserAlreadyActive,
     UserAlreadyDeactivated,
     UserEmailExists,
     UserExists,
-    UserInvalidName,
     UserNotActive,
     UserNotFound,
 )
+from src.modules.users.domain.tokens import RefreshToken
+from src.shared.exceptions import InvalidUsername, TokenException
 
 
 def _store_refresh_token(refresh_token_store, username, token, expires_in):
@@ -108,7 +109,7 @@ class TestCreateUser:
         ],
     )
     def test_create_user_invalid_username(self, mediator, username, valid_password):
-        with pytest.raises(UserInvalidName):
+        with pytest.raises(InvalidUsername):
             mediator.handle(
                 CreateUser(
                     username=username,

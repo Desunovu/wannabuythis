@@ -11,7 +11,7 @@ from starlette.status import (
     HTTP_422_UNPROCESSABLE_ENTITY,
 )
 
-from src.shared.application.exceptions import (
+from src.shared.exceptions import (
     ConflictException,
     Forbidden,
     NotFoundException,
