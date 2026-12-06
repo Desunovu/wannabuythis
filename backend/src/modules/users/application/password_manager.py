@@ -5,10 +5,9 @@ from src.modules.users.application.exceptions import (
     PasswordValidationError,
     PasswordVerificationError,
 )
-from src.modules.users.ports.password_manager import PasswordManager
 
 
-class Argon2PasswordManager(PasswordManager):
+class PasswordManager:
     def __init__(self):
         self.pwd_context = CryptContext(schemes=["argon2"])
 

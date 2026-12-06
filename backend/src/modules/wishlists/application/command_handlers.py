@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from dishka import FromDishka
 
 from src.config import settings
@@ -24,18 +26,16 @@ from src.modules.wishlists.domain.model import (
 )
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.commands import Command
-from src.shared.utils.generators.uuid_generator import UUIDGenerator
 
 
 def handle_create_wishlist(
     command: CreateWishlist,
     uow: FromDishka[UnitOfWork],
-    uuid_generator: FromDishka[UUIDGenerator],
 ):
     with uow:
         owner = uow.user_repository.get_readonly(command.owner_username)
         wishlist = Wishlist(
-            uuid=uuid_generator.generate(),
+            uuid=uuid4(),
             owner_username=owner.username,
             name=command.name,
             items=[],
@@ -57,7 +57,6 @@ def handle_change_wishlist_name(
 def handle_add_wishlist_item(
     command: AddWishlistItem,
     uow: FromDishka[UnitOfWork],
-    uuid_generator: FromDishka[UUIDGenerator],
 ):
     validate_item_quantity(command.quantity, settings.wishlists_item_quantity_max)
 
@@ -67,7 +66,7 @@ def handle_add_wishlist_item(
             wishlist.uuid, len(wishlist.items), settings.wishlists_items_max_count
         )
         item = WishlistItem(
-            uuid=uuid_generator.generate(),
+            uuid=uuid4(),
             wishlist_uuid=wishlist.uuid,
             name=command.name,
             quantity=command.quantity,

@@ -2,10 +2,8 @@ from slowapi import Limiter
 from starlette.requests import Request
 
 from src.config import settings
+from src.modules.users.application.access_tokens import decode_token
 from src.shared.exceptions import TokenException
-from src.shared.utils.auth.token_manager import JWTManager
-
-_token_manager = JWTManager(settings)
 
 
 def rate_limit_key(request: Request) -> str:
@@ -13,7 +11,7 @@ def rate_limit_key(request: Request) -> str:
     (NAT, office, CGNAT) do not share a single bucket. Falls back to the IP."""
     try:
         token = request.headers.get("Authorization", "").removeprefix("Bearer ")
-        return f"user:{_token_manager.decode_token(token).username}"
+        return f"user:{decode_token(token).username}"
     except (TokenException, KeyError):
         client = request.client
         return f"ip:{client.host if client else 'unknown'}"

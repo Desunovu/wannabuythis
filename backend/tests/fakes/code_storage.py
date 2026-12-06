@@ -1,5 +1,5 @@
-from src.shared.ports.activation_code_storage import ActivationCodeStorage
-from src.shared.ports.email_change_code_storage import (
+from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.email_change_code_storage import (
     EmailChangeCodeStorage,
     PendingEmailChange,
 )

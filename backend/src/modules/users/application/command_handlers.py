@@ -4,12 +4,17 @@ from dishka import FromDishka
 
 from src.config import settings
 from src.modules.users.application import handler_utils
+from src.modules.users.application.access_tokens import create_access_token
 from src.modules.users.application.canonicalization import normalize_email
 from src.modules.users.application.dto import TokenPair
 from src.modules.users.application.exceptions import CodeVerificationError
 from src.modules.users.application.handler_utils import send_new_activation_code
+from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.validation import validate_username
+from src.modules.users.application.verification_codes import (
+    generate_verification_code,
+)
 from src.modules.users.domain.commands import (
     ActivateUser,
     ActivateUserWithCode,
@@ -27,19 +32,14 @@ from src.modules.users.domain.commands import (
 )
 from src.modules.users.domain.exceptions import UserNotActive, UserNotFound
 from src.modules.users.domain.model import User
-from src.modules.users.ports.password_manager import PasswordManager
+from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
+from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.commands import Command
 from src.shared.domain.username import Username, normalize_username
 from src.shared.exceptions import TokenException
-from src.shared.ports.activation_code_storage import ActivationCodeStorage
-from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
-from src.shared.utils.auth.token_manager import TokenManager
-from src.shared.utils.notifications.notificator import Notificator
-from src.shared.utils.verification_codes.verification_code_generator import (
-    VerificationCodeGenerator,
-)
 
 
 def handle_create_user(
@@ -76,14 +76,13 @@ def handle_generate_auth_token(
     command: GenerateAuthToken,
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
-    token_manager: FromDishka[TokenManager],
     refresh_token_service: FromDishka[RefreshTokenService],
     refresh_token_store: FromDishka[RefreshTokenStore],
 ):
     with uow:
         user = uow.user_repository.get_active_user(command.username)
         password_manager.assert_passwords_match(command.password, user.password_hash)
-        access_token = token_manager.create_access_token(
+        access_token = create_access_token(
             username=user.username,
             token_lifetime=settings.access_token_lifetime,
         )
@@ -103,7 +102,6 @@ def handle_generate_auth_token(
 def handle_refresh_access_token(
     command: RefreshAccessToken,
     uow: FromDishka[UnitOfWork],
-    token_manager: FromDishka[TokenManager],
     refresh_token_service: FromDishka[RefreshTokenService],
     refresh_token_store: FromDishka[RefreshTokenStore],
 ):
@@ -126,7 +124,7 @@ def handle_refresh_access_token(
         if not refresh_token_store.revoke_if_active(token_hash, revoked_at=now):
             raise TokenException("Invalid refresh token")
 
-        access_token = token_manager.create_access_token(
+        access_token = create_access_token(
             username=user.username,
             token_lifetime=settings.access_token_lifetime,
         )
@@ -214,7 +212,6 @@ def handle_request_email_change(
     command: RequestEmailChange,
     uow: FromDishka[UnitOfWork],
     notificator: FromDishka[Notificator],
-    verification_code_generator: FromDishka[VerificationCodeGenerator],
     email_change_code_storage: FromDishka[EmailChangeCodeStorage],
 ):
     with uow:
@@ -224,11 +221,15 @@ def handle_request_email_change(
             return
         uow.user_repository.assert_email_does_not_exist(new_email)
 
-    code = verification_code_generator.create_code()
+    code = generate_verification_code()
     email_change_code_storage.save(
         username=user.username, code=code, new_email=new_email
     )
-    notificator.send_email_change_code(email=new_email, code=code)
+    notificator.send_notification(
+        email=new_email,
+        subject="WannaBuyThis Email change",
+        message=f"Confirmation code: {code}",
+    )
 
 
 def handle_confirm_email_change(
@@ -281,7 +282,6 @@ def handle_resend_activation_code(
     command: ResendActivationCode,
     uow: FromDishka[UnitOfWork],
     notificator: FromDishka[Notificator],
-    verification_code_generator: FromDishka[VerificationCodeGenerator],
     activation_code_storage: FromDishka[ActivationCodeStorage],
     password_manager: FromDishka[PasswordManager],
 ):
@@ -291,7 +291,6 @@ def handle_resend_activation_code(
 
     send_new_activation_code(
         user=user,
-        verification_code_generator=verification_code_generator,
         activation_code_storage=activation_code_storage,
         notificator=notificator,
     )

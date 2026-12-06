@@ -1,9 +1,9 @@
 from src.modules.users.application.refresh_token_service import RefreshTokenService
-from src.shared.ports.activation_code_storage import ActivationCodeStorage
-from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
-from src.shared.utils.verification_codes.verification_code_generator import (
-    VerificationCodeGenerator,
+from src.modules.users.application.verification_codes import (
+    generate_verification_code,
 )
+from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from tests.integration.helpers import app_refresh_token_store
 
 ADMIN_USERS_URL = "/admin/users"
@@ -68,9 +68,8 @@ class TestFastAPIUsersAuthRoutes:
     @staticmethod
     def _create_code(client, user):
         container = client.app.state.dishka_container
-        generator = container.get(VerificationCodeGenerator)
         storage = container.get(ActivationCodeStorage)
-        code = generator.create_code()
+        code = generate_verification_code()
         storage.save_activation_code(username=user.username, code=code)
         return code
 

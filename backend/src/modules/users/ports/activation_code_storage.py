@@ -1,0 +1,9 @@
+from typing import Protocol
+
+
+class ActivationCodeStorage(Protocol):
+    def get_activation_code(self, username: str) -> None | str: ...
+
+    def save_activation_code(self, username: str, code: str) -> None: ...
+
+    def delete_activation_code(self, username: str) -> None: ...

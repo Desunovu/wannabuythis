@@ -1,23 +1,26 @@
-from src.modules.users.domain.model import User
-from src.modules.users.ports.password_manager import PasswordManager
-from src.shared.ports.activation_code_storage import ActivationCodeStorage
-from src.shared.utils.notifications.notificator import Notificator
-from src.shared.utils.verification_codes.verification_code_generator import (
-    VerificationCodeGenerator,
+from src.modules.users.application.password_manager import PasswordManager
+from src.modules.users.application.verification_codes import (
+    generate_verification_code,
 )
+from src.modules.users.domain.model import User
+from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.notificator import Notificator
 
 
 def send_new_activation_code(
     user: User,
-    verification_code_generator: VerificationCodeGenerator,
     activation_code_storage: ActivationCodeStorage,
     notificator: Notificator,
 ):
-    activation_code = verification_code_generator.create_code()
+    activation_code = generate_verification_code()
     activation_code_storage.save_activation_code(
         username=user.username, code=activation_code
     )
-    notificator.send_activation_code(email=user.email, code=activation_code)
+    notificator.send_notification(
+        email=user.email,
+        subject="WannaBuyThis Account activation",
+        message=f"Activation code: {activation_code}",
+    )
 
 
 def change_user_password(
