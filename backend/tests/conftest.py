@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from src.infrastructure.security.password_manager import Argon2PasswordManager
+from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.domain.model import User
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
@@ -68,7 +68,7 @@ def user(email, valid_password):
     return User(
         username=Username("testuser"),
         email=email,
-        password_hash=Argon2PasswordManager().hash_password(valid_password),
+        password_hash=PasswordManager().hash_password(valid_password),
         is_active=True,
     )
 
@@ -78,7 +78,7 @@ def admin_user(admin_email, valid_password):
     return User(
         username=Username("admin"),
         email=admin_email,
-        password_hash=Argon2PasswordManager().hash_password(valid_password),
+        password_hash=PasswordManager().hash_password(valid_password),
         is_active=True,
         is_superuser=True,
     )
@@ -89,7 +89,7 @@ def second_user(second_user_email, valid_password):
     return User(
         username=Username("seconduser"),
         email=second_user_email,
-        password_hash=Argon2PasswordManager().hash_password(valid_password),
+        password_hash=PasswordManager().hash_password(valid_password),
         is_active=True,
     )
 

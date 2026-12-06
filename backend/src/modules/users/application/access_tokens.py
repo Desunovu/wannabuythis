@@ -1,0 +1,55 @@
+import datetime
+from dataclasses import dataclass
+
+import jwt
+
+from src.config import settings
+from src.shared.domain.username import Username
+from src.shared.exceptions import InvalidUsername, TokenException
+
+ACCESS_TOKEN_TYPE = "access"
+
+
+@dataclass(frozen=True)
+class AccessTokenPayload:
+    username: Username
+    issued_at: datetime.datetime
+    expires_at: datetime.datetime
+
+
+def create_access_token(username: Username, token_lifetime: datetime.timedelta) -> str:
+    now = datetime.datetime.now(datetime.UTC)
+    payload = {
+        "sub": username,
+        "type": ACCESS_TOKEN_TYPE,
+        "iat": now.timestamp(),
+        "exp": (now + token_lifetime).timestamp(),
+    }
+    return jwt.encode(
+        payload=payload,
+        key=settings.jwt_secret_key,
+        algorithm="HS256",
+    )
+
+
+def decode_token(token: str) -> AccessTokenPayload:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=["HS256"])
+    except jwt.ExpiredSignatureError as e:
+        raise TokenException("Token expired") from e
+    except jwt.InvalidTokenError as e:
+        raise TokenException("Invalid token") from e
+
+    if payload.get("type") != ACCESS_TOKEN_TYPE:
+        raise TokenException("Invalid token type")
+
+    try:
+        username = Username(payload.get("sub"))
+    except InvalidUsername as exc:
+        raise TokenException("Invalid token") from exc
+
+    return AccessTokenPayload(
+        username=username,
+        issued_at=datetime.datetime.fromtimestamp(payload["iat"], datetime.UTC),
+        expires_at=datetime.datetime.fromtimestamp(payload["exp"], datetime.UTC),
+    )

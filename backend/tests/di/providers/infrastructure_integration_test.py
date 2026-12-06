@@ -8,9 +8,9 @@ from src.infrastructure.cache.redis.activation_code_storage import (
 from src.infrastructure.cache.redis.email_change_code_storage import (
     RedisEmailChangeCodeStorage,
 )
-from src.shared.ports.activation_code_storage import ActivationCodeStorage
-from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
-from src.shared.utils.notifications.notificator import Notificator
+from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
+from src.modules.users.ports.notificator import Notificator
 from tests.fakes import FakeEmailNotificator
 
 

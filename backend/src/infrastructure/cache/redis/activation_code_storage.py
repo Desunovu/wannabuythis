@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import Protocol
 
-from src.shared.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
 
 
 class RedisClient(Protocol):

@@ -1,33 +1,13 @@
-import abc
 from email.message import EmailMessage
 from email.policy import SMTP as SMTP_POLICY
 from email.utils import formatdate, make_msgid
 from smtplib import SMTP
 
-from src.config import Settings
+from src.config import settings
 
 
-class Notificator(abc.ABC):
-    @abc.abstractmethod
-    def send_notification(self, email: str, subject: str, message: str) -> None: ...
-
-    def send_activation_code(self, email: str, code: str):
-        self.send_notification(
-            email=email,
-            subject="WannaBuyThis Account activation",
-            message=f"Activation code: {code}",
-        )
-
-    def send_email_change_code(self, email: str, code: str):
-        self.send_notification(
-            email=email,
-            subject="WannaBuyThis Email change",
-            message=f"Confirmation code: {code}",
-        )
-
-
-class EmailNotificator(Notificator):
-    def __init__(self, settings: Settings):
+class EmailNotificator:
+    def __init__(self):
         self._smtp_host = settings.smtp_host
         self._smtp_port = settings.smtp_port
         self._smtp_timeout = settings.smtp_timeout
