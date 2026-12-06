@@ -1,6 +1,6 @@
+from src.modules.users.domain.exceptions import UserNotFound
 from src.modules.users.domain.model import User
 from src.modules.users.ports.user_repository import UserRepository
-from src.shared.application.exceptions import UserNotFound
 
 
 class FakeUserRepository(UserRepository):

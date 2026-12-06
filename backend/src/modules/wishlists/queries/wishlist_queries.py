@@ -4,8 +4,8 @@ from uuid import UUID
 from sqlalchemy import Select, desc, select
 from sqlalchemy.orm import Session, load_only, selectinload
 
+from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.domain.model import Wishlist
-from src.shared.application.exceptions import WishlistNotFound
 from src.shared.domain.username import Username, normalize_username
 
 

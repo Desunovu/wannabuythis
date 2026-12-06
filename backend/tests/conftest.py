@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from src.infrastructure.security.password_manager import Argon2PasswordManager
 from src.modules.users.domain.model import User
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
@@ -11,7 +12,6 @@ from src.modules.wishlists.domain.model import (
     WishlistItem,
 )
 from src.shared.domain.username import Username
-from src.shared.utils.auth.password_manager import Argon2PasswordManager
 
 os.environ["ENV"] = "testing"
 

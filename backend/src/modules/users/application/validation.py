@@ -1,5 +1,5 @@
-from src.shared.application.exceptions import UserInvalidName
 from src.shared.domain.username import Username
+from src.shared.exceptions import InvalidUsername
 
 
 def validate_username(
@@ -11,16 +11,16 @@ def validate_username(
     """Apply configurable username policy on top of the value object's rules."""
 
     if len(username) < min_length:
-        raise UserInvalidName(
+        raise InvalidUsername(
             f"Name is too short. Must be at least {min_length} characters long."
         )
 
     if len(username) > max_length:
-        raise UserInvalidName(
+        raise InvalidUsername(
             f"Name is too long. Must be no more than {max_length} characters long."
         )
 
     if username in {name.strip().casefold() for name in forbidden_names}:
-        raise UserInvalidName(
+        raise InvalidUsername(
             f"The name {username} is forbidden. Please choose a different name."
         )

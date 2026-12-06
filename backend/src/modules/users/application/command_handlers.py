@@ -6,6 +6,7 @@ from src.config import settings
 from src.modules.users.application import handler_utils
 from src.modules.users.application.canonicalization import normalize_email
 from src.modules.users.application.dto import TokenPair
+from src.modules.users.application.exceptions import CodeVerificationError
 from src.modules.users.application.handler_utils import send_new_activation_code
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.validation import validate_username
@@ -24,20 +25,16 @@ from src.modules.users.domain.commands import (
     ResendActivationCode,
     RevokeRefreshToken,
 )
+from src.modules.users.domain.exceptions import UserNotActive, UserNotFound
 from src.modules.users.domain.model import User
+from src.modules.users.ports.password_manager import PasswordManager
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
-from src.shared.application.exceptions import (
-    CodeVerificationError,
-    TokenException,
-    UserNotActive,
-    UserNotFound,
-)
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.commands import Command
 from src.shared.domain.username import Username, normalize_username
+from src.shared.exceptions import TokenException
 from src.shared.ports.activation_code_storage import ActivationCodeStorage
 from src.shared.ports.email_change_code_storage import EmailChangeCodeStorage
-from src.shared.utils.auth.password_manager import PasswordManager
 from src.shared.utils.auth.token_manager import TokenManager
 from src.shared.utils.notifications.notificator import Notificator
 from src.shared.utils.verification_codes.verification_code_generator import (
@@ -55,7 +52,7 @@ def handle_create_user(
         uow.user_repository.assert_user_does_not_exist(username)
         email_normalized = normalize_email(command.email)
         uow.user_repository.assert_email_does_not_exist(email_normalized)
-        PasswordManager.assert_password_valid(
+        password_manager.assert_password_valid(
             command.password, user_inputs=[username, email_normalized]
         )
         validate_username(

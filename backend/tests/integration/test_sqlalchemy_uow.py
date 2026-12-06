@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from src.shared.application.exceptions import UserNotFound
+from src.modules.users.domain.exceptions import UserNotFound
 
 
 class TestSQLAlchemyUnitOfWork:

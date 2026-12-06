@@ -3,8 +3,8 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.modules.users.domain.exceptions import UserNotFound
 from src.modules.users.domain.model import User
-from src.shared.application.exceptions import UserNotFound
 from src.shared.domain.username import normalize_username
 
 

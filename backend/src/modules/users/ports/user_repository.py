@@ -1,13 +1,13 @@
 import abc
 
-from src.modules.users.domain.model import User
-from src.shared.application.exceptions import (
+from src.modules.users.domain.exceptions import (
     UserActive,
     UserEmailExists,
     UserExists,
     UserNotActive,
     UserNotFound,
 )
+from src.modules.users.domain.model import User
 from src.shared.domain.username import normalize_username
 from src.shared.ports.repository import BaseRepository
 

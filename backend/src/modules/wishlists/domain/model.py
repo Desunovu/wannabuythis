@@ -14,7 +14,7 @@ from src.modules.wishlists.domain.events import (
     WishlistUnarchived,
     WishlistVisibilityChanged,
 )
-from src.shared.application.exceptions import (
+from src.modules.wishlists.domain.exceptions import (
     WishlistAlreadyArchived,
     WishlistItemAlreadyPurchased,
     WishlistItemNotFound,

@@ -8,6 +8,7 @@ from sqlalchemy import Connection, Engine, event
 from sqlalchemy.exc import InvalidRequestError
 
 from src.modules.users.domain.model import User
+from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
     Priority,
@@ -15,7 +16,6 @@ from src.modules.wishlists.domain.model import (
     WishlistItem,
 )
 from src.modules.wishlists.queries import wishlist_queries
-from src.shared.application.exceptions import WishlistNotFound
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.username import Username
 
