@@ -1,0 +1,8 @@
+http:
+  middlewares:
+    security-headers:
+      headers:
+        contentTypeNosniff: true
+        frameDeny: true
+        # Emitted only when the request reaches Traefik over HTTPS.
+        stsSeconds: 31536000

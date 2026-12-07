@@ -64,6 +64,12 @@ The development setup includes:
    # Signing key for JWT, at least 32 characters
    SECRET_KEY=<your_secret_key>
 
+   # Hostname Traefik accepts requests for (defaults to localhost)
+   DOMAIN=localhost
+
+   # Let's Encrypt account email, required for HTTPS (compose.tls.yml)
+   ACME_EMAIL=<your_email>
+
    # Database
    POSTGRES_USER=<your_username>
    POSTGRES_PASSWORD=<your_password>
@@ -75,12 +81,21 @@ The development setup includes:
    ```
 
 2. **Start the application**
+
+   For a local HTTP deployment:
    ```bash
    docker compose up -d
    ```
 
+   For a public HTTPS deployment (`DOMAIN` must resolve to the host, ports 80 and 443 must be reachable):
+   ```bash
+   docker compose -f compose.yml -f compose.tls.yml up -d
+   ```
+   Traefik obtains and renews Let's Encrypt certificates and redirects HTTP to HTTPS.
+
 3. **Access the application**
-   - Application: http://localhost
+   - Local: http://localhost
+   - Public: https://<your_domain>
 
 ---
 
