@@ -25,26 +25,36 @@ Monorepo with a wishlist application, consisting of a backend and a frontend.
 
 ## Backend folder structure
 
-- `/src/config.py` — application settings loaded from environment variables.
-- `/src/shared` — shared kernel: DDD building blocks, mediator + UnitOfWork, abstract ports, utils, logger, and shared technical primitives such as the SQLAlchemy registry and column types.
-- `/src/modules` — isolated business modules (`users`, `wishlists`, ...), one per aggregate, each a vertical slice: `domain`, `application`, `ports`, `queries`, `entrypoints`, `adapters`.
-- `/src/infrastructure` — composition root and app assembly: SQLAlchemy mapper aggregation, Redis, dishka container, FastAPI app.
-- `/alembic` — migrations for the schema declared in module adapters (`modules/*/adapters/sqlalchemy/orm.py`) and aggregated by `infrastructure/database/sqlalchemy/orm.py`.
-- `/tests` — pytest by levels: `unit`, `integration`, shared `fakes`, plus test DI wiring in `di`.
+| Path | Contents |
+| --- | --- |
+| `/src/config.py` | Application settings loaded from environment variables |
+| `/src/shared` | Shared kernel: DDD building blocks, mediator + UnitOfWork, abstract ports, utils, logger, and shared technical primitives such as the SQLAlchemy registry and column types |
+| `/src/modules` | Isolated business modules (`users`, `wishlists`, ...), one per aggregate, each a vertical slice: `domain`, `application`, `ports`, `queries`, `entrypoints`, `adapters` |
+| `/src/infrastructure` | Composition root and app assembly: SQLAlchemy mapper aggregation, Redis, dishka container, FastAPI app |
+| `/alembic` | Migrations for the schema declared in module adapters (`modules/*/adapters/sqlalchemy/orm.py`) and aggregated by `infrastructure/database/sqlalchemy/orm.py` |
+| `/tests` | pytest by levels: `unit`, `integration`, shared `fakes`, plus test DI wiring in `di` |
 
 ## Architecture principles
 
-Built on **onion/hexagonal architecture + DDD + CQRS**.
+Modular monolith of per-aggregate vertical slices: commands and events flow through a mediator to handlers that mutate a rich domain model.
 
-- **Domain layer is storage-agnostic**: domain models are plain dataclasses with no ORM imports; mapping is done imperatively.
-- **Read side is storage-aware**: `queries/` functions take a SQLAlchemy `Session` directly instead of going through repositories.
-- **Ports and adapters**: external dependencies (database, cache, mail) sit behind an abstract port, with a concrete adapter and an in-memory fake for tests.
-- **Mediator**: commands and domain events flow through registered handlers, with a queue that chains newly raised events.
-- **Unit of Work**: commits or rolls back a transaction and collects new domain events.
-- **CQRS**: write side uses commands + handlers; read side uses dedicated query functions.
-- **Dependency Injection**: environment-aware containers for production, development, and tests.
-- **Unit tests** reach handlers only through the mediator, covering all negative and boundary cases of the application layer and the domain beneath it.
-- **Integration tests** cover each endpoint once through its longest positive path and the request-schema validation at the HTTP boundary (`422`), which never reaches the mediator; application and domain negative/boundary cases belong to unit tests.
+| Principle | In practice |
+| --- | --- |
+| Rich domain model | Plain dataclasses with behaviour; state changes go through methods, not public setters |
+| Aggregates & value objects | One aggregate per module; shared building blocks in `src/shared/domain` |
+| Domain events | Raised by aggregates, collected by the UoW, and dispatched after the commit |
+| Commands & handlers | One handler per command in `application/command_handlers.py` |
+| Mediator | Commands and domain events flow through registered handlers, with a queue that chains newly raised events |
+| Unit of Work | Commits or rolls back a transaction and collects new domain events |
+| Repository | Only for aggregates that are actually persisted |
+| CQRS read side | Storage-aware query functions in `queries/` take a SQLAlchemy `Session` directly instead of going through repositories |
+| Ports & adapters | Only for dependencies swapped between DI environments; each has an abstract port, a concrete adapter, and an in-memory fake for tests |
+| Dependency injection | Environment-aware dishka containers for production, development, and tests |
+| Imperative mapping | ORM models in `adapters/sqlalchemy/orm.py` are mapped to domain objects by hand |
+| Unit tests | Reach handlers only through the mediator, covering all negative and boundary cases of the application layer and the domain beneath it |
+| Integration tests | Cover each endpoint once through its longest positive path and the request-schema validation at the HTTP boundary (`422`), which never reaches the mediator; application and domain negative/boundary cases belong to unit tests |
+
+The trade-offs behind the patterns above are described in [README.md](./README.md).
 
 ## Backend commands
 
@@ -85,4 +95,4 @@ Scopes: `backend`, `frontend`.
 
 Subject only, no body. Add a body (max 3 lines) only when the diff cannot speak for itself; never narrate what changed.
 
-Always propose a commit message at the end of every change the agent makes.
+Always propose a commit message at the end of every change the agent makes. The message must cover the entire diff, not just the last step.
