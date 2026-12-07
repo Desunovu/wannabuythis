@@ -3,10 +3,10 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from src.infrastructure.database.sqlalchemy.repositories.user_repository import (
+from src.modules.users.adapters.sqlalchemy.user_repository import (
     SQLAlchemyUserRepository,
 )
-from src.infrastructure.database.sqlalchemy.repositories.wishlist_repository import (
+from src.modules.wishlists.adapters.sqlalchemy.wishlist_repository import (
     SQLAlchemyWishlistRepository,
 )
 from src.shared.application.uow import UnitOfWork
