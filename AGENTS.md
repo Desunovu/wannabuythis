@@ -26,10 +26,10 @@ Monorepo with a wishlist application, consisting of a backend and a frontend.
 ## Backend folder structure
 
 - `/src/config.py` — application settings loaded from environment variables.
-- `/src/shared` — shared kernel: DDD building blocks, mediator + UnitOfWork, abstract ports, utils, logger.
-- `/src/modules` — isolated business modules (`users`, `wishlists`, ...), one per aggregate, each a vertical slice: `domain`, `application`, `ports`, `queries`, `entrypoints`.
-- `/src/infrastructure` — concrete adapters and app assembly: SQLAlchemy ORM, Redis, dishka container, FastAPI app. Modules are wired in centrally here: command and event handlers in `di/providers/mediator.py`, routers in `entrypoints/fastapi/app.py`.
-- `/alembic` — migrations for the schema declared in `infrastructure/database/sqlalchemy/orm.py`.
+- `/src/shared` — shared kernel: DDD building blocks, mediator + UnitOfWork, abstract ports, utils, logger, and shared technical primitives such as the SQLAlchemy registry and column types.
+- `/src/modules` — isolated business modules (`users`, `wishlists`, ...), one per aggregate, each a vertical slice: `domain`, `application`, `ports`, `queries`, `entrypoints`, `adapters`.
+- `/src/infrastructure` — composition root and app assembly: SQLAlchemy mapper aggregation, Redis, dishka container, FastAPI app.
+- `/alembic` — migrations for the schema declared in module adapters (`modules/*/adapters/sqlalchemy/orm.py`) and aggregated by `infrastructure/database/sqlalchemy/orm.py`.
 - `/tests` — pytest by levels: `unit`, `integration`, shared `fakes`, plus test DI wiring in `di`.
 
 ## Architecture principles

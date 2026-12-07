@@ -6,7 +6,7 @@ from typing import final, override
 from sqlalchemy import insert, select, update
 from sqlalchemy.orm import Session
 
-from src.infrastructure.database.sqlalchemy.orm import refresh_tokens
+from src.modules.users.adapters.sqlalchemy.orm import refresh_tokens
 from src.modules.users.domain.tokens import RefreshToken
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 
