@@ -1,14 +1,15 @@
 services:
   traefik:
     command:
+      # Unauthenticated dashboard for local development only.
       - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
+      - "--providers.file.directory=/etc/traefik/dynamic"
       - "--entrypoints.web.address=:80"
-      - "--api.dashboard=true"
     ports:
       - "80:80"
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
   postgres:
     ports:
@@ -33,6 +34,8 @@ services:
         condition: service_started
     ports:
       - "8000:8000"
+    labels:
+      - "traefik.http.routers.backend.rule=PathPrefix(`/api`)"
     develop:
       watch:
         - action: sync
@@ -48,6 +51,8 @@ services:
       NODE_ENV: development
     ports:
       - "3000:3000"
+    labels:
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
     develop:
       watch:
         - action: rebuild
