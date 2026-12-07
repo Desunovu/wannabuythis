@@ -2,21 +2,19 @@
 
 A web application for creating, managing, and sharing wishlists with others.
 
----
-
 ## Features
 
 - **User Auth**: Secure local sign-in and registration
 - **Wishlist Tools**: Create, edit, and archive lists
 - **Item Control**: Track status, priority, and quantity
 
----
-
 ## Architecture
 
-See [AGENTS.md](./AGENTS.md).
+The backend follows the patterns from *Architecture Patterns with Python* (Percival, Gregory); the pattern inventory, layout, and conventions are in [AGENTS.md](./AGENTS.md).
 
----
+Two patterns did not pay off:
+- **Pure domain model with imperative mapping** — the promised storage swap is illusory, and hand-written mappers cost more than declarative models.
+- **Ports and adapters for every dependency** — only dependencies actually swapped in DI containers need a port; the rest are used directly.
 
 ## Development
 
@@ -43,42 +41,21 @@ See [AGENTS.md](./AGENTS.md).
    ```
 
 3. **Access the application**
-   - Application: http://localhost
+   - Application: http://localhost — Traefik routes `/api/*` to the backend and `/*` to the frontend
    - Backend API docs: http://localhost:8000/docs
    - Traefik dashboard: http://localhost:8080
 
-The development setup includes:
-- PostgreSQL database on port 5432
-- FastAPI backend with hot-reload, directly accessible on port 8000
-- Nuxt.js frontend with hot-reload, directly accessible on port 3000
-- Traefik reverse proxy on port 80: routes `/api/*` to backend, `/*` to frontend
-
----
+   The backend, frontend, and PostgreSQL are also reachable directly on ports 8000, 3000, and 5432.
 
 ## Deployment
 
 ### Docker Compose
 
-1. **Create a `.env` file** or set the environment variables
+1. **Configure the environment**
    ```bash
-   # Signing key for JWT, at least 32 characters
-   SECRET_KEY=<your_secret_key>
-
-   # Hostname Traefik accepts requests for (defaults to localhost)
-   DOMAIN=localhost
-
-   # Let's Encrypt account email, required for HTTPS (compose.tls.yml)
-   ACME_EMAIL=<your_email>
-
-   # Database
-   POSTGRES_USER=<your_username>
-   POSTGRES_PASSWORD=<your_password>
-   POSTGRES_DB=wannabuythis
-
-   # Outgoing mail, used to deliver activation codes
-   SMTP_HOST=<your_smtp_host>
-   SMTP_SENDER=<your_email>
+   cp .env.example .env
    ```
+   Fill in the secrets, database, and mail settings.
 
 2. **Start the application**
 
@@ -97,24 +74,16 @@ The development setup includes:
    - Local: http://localhost
    - Public: https://<your_domain>
 
----
-
 ## Planned Features
 
 - **Marketplace Integration**: Add direct links to products
-- **Product Images**: Display product images and thumbnails
 - **Private Wishlists**: Create private wishlists visible only to you
-- **Enhanced Priority System**: Advanced prioritization with multiple criteria
 - **Gift Reservation**: Reserve gifts to prevent duplicate purchases
 - **Reliable Event Processing**: Persist domain events (outbox) and process them asynchronously instead of in-process
-
----
 
 ## CI/CD
 
 GitHub Actions runs backend tests, ruff lint, and an OpenAPI spec check on pull requests touching `backend/**`; Docker images are built and pushed to GitHub Container Registry on manual trigger, and releases are created from the `VERSION` file.
-
----
 
 ## License
 
