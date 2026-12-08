@@ -1,51 +1,28 @@
 # Wannabuythis
 
-A web application for creating, managing, and sharing wishlists with others.
-
-## Features
-
-- **User Auth**: Secure local sign-in and registration
-- **Wishlist Tools**: Create, edit, and archive lists
-- **Item Control**: Track status, priority, and quantity
+A wishlist app that runs either as a multi-user instance with its own registration and sign-in, or as a single-user instance for one person. Keep a list per occasion and track each item by status, priority, and quantity.
 
 ## Architecture
 
 The backend follows the patterns from *Architecture Patterns with Python* (Percival, Gregory); the pattern inventory, layout, and conventions are in [AGENTS.md](./AGENTS.md).
 
-Two patterns did not pay off:
-- **Pure domain model with imperative mapping** — the promised storage swap is illusory, and hand-written mappers cost more than declarative models.
-- **Ports and adapters for every dependency** — only dependencies actually swapped in DI containers need a port; the rest are used directly.
+Not all of those patterns paid off. For example, the pure domain model with imperative SQLAlchemy mapping keeps costing more than declarative models.
 
 ## Development
 
 ### Requirements
 
-- Git
-- **Docker** (`docker`)
-- **Docker Compose** (`docker-compose`)
-- **Docker BuildKit** (`docker-buildx`)
+`docker-compose` and `docker-buildx`.
 
 ### Setup
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/desunovu/wannabuythis.git
-   cd wannabuythis
-   ```
+Start the application with hot-reload:
 
-2. **Start the application**
+```bash
+docker compose -f compose.yml -f compose.dev.yml watch
+```
 
-   For development with hot-reload:
-   ```bash
-   docker compose -f compose.yml -f compose.dev.yml watch
-   ```
-
-3. **Access the application**
-   - Application: http://localhost — Traefik routes `/api/*` to the backend and `/*` to the frontend
-   - Backend API docs: http://localhost:8000/docs
-   - Traefik dashboard: http://localhost:8080
-
-   The backend, frontend, and PostgreSQL are also reachable directly on ports 8000, 3000, and 5432.
+Open http://localhost — Traefik routes `/api/*` to the backend and everything else to the frontend. The API docs are at http://localhost:8000/docs, the Traefik dashboard at http://localhost:8080, and the frontend and PostgreSQL are also exposed directly on 3000 and 5432.
 
 ## Deployment
 
@@ -55,7 +32,7 @@ Two patterns did not pay off:
    ```bash
    cp .env.example .env
    ```
-   Fill in the secrets, database, and mail settings.
+   Fill in the values for your environment.
 
 2. **Start the application**
 
@@ -70,15 +47,12 @@ Two patterns did not pay off:
    ```
    Traefik obtains and renews Let's Encrypt certificates and redirects HTTP to HTTPS.
 
-3. **Access the application**
-   - Local: http://localhost
-   - Public: https://<your_domain>
-
 ## Planned Features
 
 - **Marketplace Integration**: Add direct links to products
 - **Private Wishlists**: Create private wishlists visible only to you
 - **Gift Reservation**: Reserve gifts to prevent duplicate purchases
+- **Single-User Mode**: Run an instance for one person with registration disabled
 - **Reliable Event Processing**: Persist domain events (outbox) and process them asynchronously instead of in-process
 
 ## CI/CD
