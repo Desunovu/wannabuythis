@@ -1,29 +1,43 @@
 {
-  "name": "wannabuythis",
+  "name": "wannabuythis-frontend",
   "private": true,
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "nuxt build",
-    "dev": "nuxt dev --dotenv .env",
-    "generate": "nuxt generate",
-    "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "npm run generate:api && tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "typecheck": "tsc -b --pretty",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "generate:api": "openapi-typescript ./openapi.json -o ./src/api/schema.d.ts",
+    "check:api": "openapi-typescript ./openapi.json -o ./src/api/schema.check.d.ts && node ./scripts/check-generated.mjs"
   },
   "dependencies": {
-    "@nuxt/ui": "^4.0.1",
-    "@sidebase/nuxt-auth": "^1.1.0",
-    "nuxt": "^4.1.3",
-    "nuxt-open-fetch": "^0.13.8",
-    "tailwindcss": "^4.1.10"
+    "@tailwindcss/vite": "^4.1.17",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.6",
+    "tailwindcss": "^4.1.17"
   },
   "devDependencies": {
-    "@nuxt/devtools": "latest",
-    "prettier": "^3.6.2",
-    "prettier-plugin-tailwindcss": "^0.7.0"
-  },
-  "prettier": {
-    "plugins": [
-      "prettier-plugin-tailwindcss"
-    ]
+    "@eslint/js": "^9.39.1",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "jsdom": "^27.2.0",
+    "openapi-typescript": "^7.10.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.13"
   }
 }

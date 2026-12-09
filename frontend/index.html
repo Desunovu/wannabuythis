@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <meta name="description" content="A simple place for everything you wish for." />
+    <title>WannaBuyThis</title>
+    <script>
+      try {
+        const savedTheme = localStorage.getItem('wbt-theme');
+        const theme = savedTheme === 'retro' ? 'retro' : 'modern';
+        const savedLanguage = localStorage.getItem('wbt-language');
+        const language = savedLanguage === 'ru' || savedLanguage === 'en' ? savedLanguage : (navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en');
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.lang = language;
+      } catch { document.documentElement.dataset.theme = 'modern'; }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
