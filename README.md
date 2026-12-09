@@ -16,13 +16,13 @@ Not all of those patterns paid off. For example, the pure domain model with impe
 
 ### Setup
 
-Start the application with hot-reload:
+Start the application with hot-reload (React/Vite frontend):
 
 ```bash
 docker compose -f compose.yml -f compose.dev.yml watch
 ```
 
-Open http://localhost — Traefik routes `/api/*` to the backend and everything else to the frontend. The API docs are at http://localhost:8000/docs, the Traefik dashboard at http://localhost:8080, and the frontend and PostgreSQL are also exposed directly on 3000 and 5432.
+Open http://localhost — Traefik routes `/api/*` to the backend and everything else to the frontend. The API docs are at http://localhost:8000/docs, the Traefik dashboard at http://localhost:8080, and the frontend and PostgreSQL are also exposed directly on 3000 and 5432. The frontend source is in `frontend/`; install its dependencies with `cd frontend && npm ci`, run the Docker Compose development environment with hot reload, and create a production bundle with `npm run build`. When running Vite directly outside Compose, set `VITE_API_PROXY_TARGET=http://localhost:8000`. The production Docker image serves the static Vite bundle on port 3000 and falls back to `index.html` for client routes.
 
 ## Deployment
 
