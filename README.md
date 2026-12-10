@@ -29,10 +29,12 @@ Open http://localhost — Traefik routes `/api/*` to the backend and everything 
 ### Docker Compose
 
 1. **Configure the environment**
+
+   Fill in the values for your environment. Keep the file readable only by the deploy user.
    ```bash
    cp .env.example .env
+   chmod 600 .env
    ```
-   Fill in the values for your environment.
 
 2. **Start the application**
 
@@ -46,6 +48,19 @@ Open http://localhost — Traefik routes `/api/*` to the backend and everything 
    docker compose -f compose.yml -f compose.tls.yml up -d
    ```
    Traefik obtains and renews Let's Encrypt certificates and redirects HTTP to HTTPS.
+
+3. **Create the first administrator** (once, after the stack has started)
+   ```bash
+   docker compose exec backend python -m src.cli bootstrap-admin \
+     --username owner --email owner@example.com
+   ```
+   The command prompts for the password twice and creates an active superuser.
+
+   For automation, pipe the password through stdin:
+   ```bash
+   docker compose exec -T backend python -m src.cli bootstrap-admin \
+     --username owner --email owner@example.com --password-stdin
+   ```
 
 ## Planned Features
 

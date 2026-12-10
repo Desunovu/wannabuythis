@@ -11,6 +11,15 @@ class CreateUser(Command):
 
 
 @dataclass(frozen=True)
+class BootstrapAdmin(Command):
+    """Create the first active superuser."""
+
+    username: str
+    email: str
+    password: str
+
+
+@dataclass(frozen=True)
 class GenerateAuthToken(Command):
     username: str
     password: str

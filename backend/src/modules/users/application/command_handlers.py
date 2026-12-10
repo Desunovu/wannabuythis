@@ -18,6 +18,7 @@ from src.modules.users.application.verification_codes import (
 from src.modules.users.domain.commands import (
     ActivateUser,
     ActivateUserWithCode,
+    BootstrapAdmin,
     ChangeEmail,
     ChangePasswordWithOldPassword,
     ChangePasswordWithoutOldPassword,
@@ -69,6 +70,41 @@ def handle_create_user(
         )
         uow.user_repository.add(user)
 
+        uow.commit()
+
+
+def handle_bootstrap_admin(
+    command: BootstrapAdmin,
+    uow: FromDishka[UnitOfWork],
+    password_manager: FromDishka[PasswordManager],
+):
+    """Create the first superuser; fails if the user already exists."""
+    username = Username(command.username)
+    email = normalize_email(command.email)
+
+    with uow:
+        uow.user_repository.assert_user_does_not_exist(username)
+        uow.user_repository.assert_email_does_not_exist(email)
+        validate_username(
+            username,
+            min_length=settings.users_name_min_length,
+            max_length=settings.users_name_max_length,
+            forbidden_names=settings.users_forbidden_names,
+            allow_forbidden_names=True,
+        )
+
+        password_manager.assert_password_valid(
+            command.password, user_inputs=[username, email]
+        )
+
+        user = User(
+            username=username,
+            email=email,
+            password_hash=password_manager.hash_password(command.password),
+            is_active=True,
+            is_superuser=True,
+        )
+        uow.user_repository.add(user)
         uow.commit()
 
 
@@ -312,6 +348,7 @@ def handle_deactivate_user(
 
 
 USER_COMMAND_HANDLERS: dict[type[Command], callable] = {
+    BootstrapAdmin: handle_bootstrap_admin,
     CreateUser: handle_create_user,
     GenerateAuthToken: handle_generate_auth_token,
     RefreshAccessToken: handle_refresh_access_token,

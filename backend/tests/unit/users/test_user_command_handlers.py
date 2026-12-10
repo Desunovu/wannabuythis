@@ -8,6 +8,7 @@ from src.modules.users.application.exceptions import (
     PasswordValidationError,
     PasswordVerificationError,
 )
+from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.verification_codes import (
     generate_verification_code,
@@ -15,6 +16,7 @@ from src.modules.users.application.verification_codes import (
 from src.modules.users.domain.commands import (
     ActivateUser,
     ActivateUserWithCode,
+    BootstrapAdmin,
     ChangeEmail,
     ChangePasswordWithOldPassword,
     ChangePasswordWithoutOldPassword,
@@ -171,6 +173,56 @@ class TestCreateUser:
                     password=valid_password,
                 )
             )
+
+
+class TestBootstrapAdmin:
+    @staticmethod
+    def _create_admin(
+        mediator, password, *, username="admin", email="admin@example.com"
+    ):
+        """Run the command, which additionally allows the reserved ``admin`` name."""
+        return mediator.handle(
+            BootstrapAdmin(username=username, email=email, password=password)
+        )
+
+    def test_creates_active_superuser(self, mediator, uow, valid_password):
+        self._create_admin(mediator, valid_password)
+
+        user = uow.user_repository.get("admin")
+        assert user.is_active is True
+        assert user.is_superuser is True
+        assert user.email == "admin@example.com"
+        assert PasswordManager().verify_password(valid_password, user.password_hash)
+
+    def test_second_run_fails_without_replacing_the_user(
+        self, mediator, uow, valid_password
+    ):
+        self._create_admin(mediator, valid_password)
+        original = uow.user_repository.get("admin")
+
+        with pytest.raises(UserExists):
+            self._create_admin(mediator, valid_password)
+
+        assert uow.user_repository.get("admin") is original
+
+    def test_refuses_conflicting_username(self, mediator, uow, user, valid_password):
+        uow.user_repository.add(user)
+
+        with pytest.raises(UserExists):
+            self._create_admin(
+                mediator,
+                valid_password,
+                username=user.username,
+                email="another@example.com",
+            )
+
+    def test_refuses_email_owned_by_another_user(
+        self, mediator, uow, user, valid_password
+    ):
+        uow.user_repository.add(user)
+
+        with pytest.raises(UserEmailExists):
+            self._create_admin(mediator, valid_password, email=user.email)
 
 
 class TestGenerateAuthToken:
