@@ -4,8 +4,12 @@ from src.modules.users.domain.events import UserCreated
 
 
 class TestUserCreated:
-    def test_email_confirmation_sent(self, caplog, mediator, uow, user):
+    def test_email_confirmation_sent(self, caplog, mediator, uow, deactivated_user):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(user)
-        mediator.handle(UserCreated(username=user.username, email=user.email))
-        assert user.email in caplog.text
+        uow.user_repository.add(deactivated_user)
+        mediator.handle(
+            UserCreated(
+                username=deactivated_user.username, email=deactivated_user.email
+            )
+        )
+        assert deactivated_user.email in caplog.text

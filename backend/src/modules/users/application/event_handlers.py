@@ -22,11 +22,12 @@ def handle_user_created(
 ):
     with uow:
         user = uow.user_repository.get_readonly(event.username)
-    send_new_activation_code(
-        user=user,
-        activation_code_storage=activation_code_storage,
-        notificator=notificator,
-    )
+    if user is not None and not user.is_active:
+        send_new_activation_code(
+            user=user,
+            activation_code_storage=activation_code_storage,
+            notificator=notificator,
+        )
 
 
 USER_EVENT_HANDLERS: dict[type[DomainEvent], list[callable]] = {
