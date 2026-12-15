@@ -27,8 +27,7 @@ Open http://localhost — Traefik routes `/api/*` to the backend and everything 
 To populate the development database with random wishlists, run:
 
 ```bash
-docker compose -f compose.yml -f compose.dev.yml exec backend \
-  python -m src.cli seed-dev --users 3
+docker compose -f compose.yml -f compose.dev.yml exec backend python -m src.cli seed-dev --users 3
 ```
 
 The command is available only when `ENV=development`. It creates a `devadmin` superuser and the requested number of `devuserNN` accounts.
@@ -60,15 +59,13 @@ The command is available only when `ENV=development`. It creates a `devadmin` su
 
 3. **Create the first administrator** (once, after the stack has started)
    ```bash
-   docker compose exec backend python -m src.cli bootstrap-admin \
-     --username owner --email owner@example.com
+   docker compose exec backend python -m src.cli bootstrap-admin --username owner --email owner@example.com
    ```
    The command prompts for the password twice and creates an active superuser.
 
    For automation, pipe the password through stdin:
    ```bash
-   docker compose exec -T backend python -m src.cli bootstrap-admin \
-     --username owner --email owner@example.com --password-stdin
+   docker compose exec -T backend python -m src.cli bootstrap-admin --username owner --email owner@example.com --password-stdin
    ```
 
 ## Planned Features
