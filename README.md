@@ -24,6 +24,15 @@ docker compose -f compose.yml -f compose.dev.yml watch
 
 Open http://localhost — Traefik routes `/api/*` to the backend and everything else to the frontend. The API docs are at http://localhost:8000/docs, the Traefik dashboard at http://localhost:8080, and the frontend and PostgreSQL are also exposed directly on 3000 and 5432.
 
+To populate the development database with random wishlists, run:
+
+```bash
+docker compose -f compose.yml -f compose.dev.yml exec backend \
+  python -m src.cli seed-dev --users 3
+```
+
+The command is available only when `ENV=development`. It creates a `devadmin` superuser and the requested number of `devuserNN` accounts.
+
 ## Deployment
 
 ### Docker Compose
