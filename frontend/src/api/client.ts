@@ -1,5 +1,6 @@
 import type { components } from './schema';
 export type User = components['schemas']['UserResponse'];
+export type PublicUser = components['schemas']['PublicUserResponse'];
 export type Wishlist = components['schemas']['WishlistResponse'];
 export type WishlistItem = components['schemas']['WishlistItemResponse'];
 export type TokenPair = components['schemas']['TokenPairResponse'];
@@ -11,6 +12,9 @@ let refreshInFlight: Promise<boolean> | null = null;
 
 export function setAccessToken(token: string | null) { accessToken = token; }
 export function setUnauthorizedHandler(handler: () => void) { onUnauthorized = handler; }
+export function getRefreshToken(): string | null { try { return sessionStorage.getItem('wbt-refresh'); } catch { return null; } }
+export function saveRefreshToken(token: string): void { try { sessionStorage.setItem('wbt-refresh', token); } catch { /* storage may be unavailable */ } }
+export function clearRefreshToken(): void { try { sessionStorage.removeItem('wbt-refresh'); } catch { /* storage may be unavailable */ } }
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: unknown) {
@@ -29,19 +33,19 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   let response = await send(accessToken);
   if (response.status === 401 && !path.startsWith('/auth/')) {
     try {
-      const refreshToken = sessionStorage.getItem('wbt-refresh');
+      const refreshToken = getRefreshToken();
       if (refreshToken) {
         refreshInFlight ??= fetch('/api/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) })
           .then(async (refreshResponse) => {
             if (!refreshResponse.ok) throw new Error('Refresh failed');
             const pair = await refreshResponse.json() as TokenPair;
-            setAccessToken(pair.access_token); sessionStorage.setItem('wbt-refresh', pair.refresh_token);
+            setAccessToken(pair.access_token); saveRefreshToken(pair.refresh_token);
             return true;
-          }).catch(() => { sessionStorage.removeItem('wbt-refresh'); setAccessToken(null); return false; })
+          }).catch(() => { clearRefreshToken(); setAccessToken(null); return false; })
           .finally(() => { refreshInFlight = null; });
         if (await refreshInFlight) response = await send(accessToken);
       }
-    } catch { sessionStorage.removeItem('wbt-refresh'); }
+    } catch { clearRefreshToken(); }
     if (response.status === 401) onUnauthorized?.();
   }
   const body = response.status === 204 ? undefined : await response.json().catch(() => undefined);

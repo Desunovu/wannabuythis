@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { errorMessage, form, json, request, setAccessToken, setUnauthorizedHandler, type TokenPair, type User, type Wishlist, type WishlistItem } from './api/client';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { clearRefreshToken, errorMessage, form, getRefreshToken, json, request, saveRefreshToken, setAccessToken, setUnauthorizedHandler, type PublicUser, type TokenPair, type User, type Wishlist, type WishlistItem } from './api/client';
 import { usePreferences } from './usePreferences';
 
 type Session = { user: User; accessToken: string };
@@ -8,14 +8,14 @@ type SessionContextValue = { session: Session | null; loading: boolean; setSessi
 import { createContext, useContext } from 'react';
 const SessionContext = createContext<SessionContextValue | null>(null);
 function useSession() { const context = useContext(SessionContext); if (!context) throw new Error('SessionProvider missing'); return context; }
-const toPath = (username: string) => `/wishlists/user/${encodeURIComponent(username)}?limit=100`;
+const toPath = (username: string, offset = 0) => `/wishlists/user/${encodeURIComponent(username)}?limit=20&offset=${offset}`;
 
 export function App() {
   const [session, setSessionState] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const setSession = useCallback((next: Session | null) => {
     setSessionState(next); setAccessToken(next?.accessToken ?? null);
-    try { if (!next) sessionStorage.removeItem('wbt-refresh'); } catch { /* private browsing */ }
+    if (!next) clearRefreshToken();
   }, []);
   const refreshUser = useCallback(async () => {
     if (!session) return;
@@ -28,14 +28,14 @@ export function App() {
     setUnauthorizedHandler(() => setSession(null));
     const resume = async () => {
       try {
-        const refreshToken = sessionStorage.getItem('wbt-refresh');
+        const refreshToken = getRefreshToken();
         if (refreshToken) {
           const pair = await request<TokenPair>('/auth/refresh', { method: 'POST', body: json({ refresh_token: refreshToken }) });
-          setAccessToken(pair.access_token); sessionStorage.setItem('wbt-refresh', pair.refresh_token);
+          setAccessToken(pair.access_token); saveRefreshToken(pair.refresh_token);
           const user = await request<User>('/users/me');
           if (active) setSessionState({ user, accessToken: pair.access_token });
         }
-      } catch { sessionStorage.removeItem('wbt-refresh'); }
+      } catch { clearRefreshToken(); }
       finally { if (active) setLoading(false); }
     };
     void resume();
@@ -49,6 +49,7 @@ export function App() {
     <Route path="/activate" element={<ActivationPage />} />
     <Route path="/explore" element={<ExplorePage />} />
     <Route path="/explore/:username" element={<PublicWishlists />} />
+    <Route path="/users/:username" element={<PublicWishlists />} />
     <Route path="/wishlists/:uuid" element={<WishlistPage />} />
     <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
     <Route path="/admin" element={<Protected admin><AdminPage /></Protected>} />
@@ -61,7 +62,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { lang, theme, t, setLang, setTheme } = usePreferences();
   const navigate = useNavigate();
   const signOut = async () => {
-    try { const token = sessionStorage.getItem('wbt-refresh'); if (token) await request('/auth/logout', { method: 'POST', body: json({ refresh_token: token }) }); } catch { /* local sign-out still completes */ }
+    try { const token = getRefreshToken(); if (token) await request('/auth/logout', { method: 'POST', body: json({ refresh_token: token }) }); } catch { /* local sign-out still completes */ }
     setSession(null); navigate('/');
   };
   return <div className="app-shell">
@@ -85,8 +86,8 @@ function Protected({ children, admin = false }: { children: ReactNode; admin?: b
   if (admin && !session.user.is_superuser) return <Notice>{t.noAccess}</Notice>;
   return children;
 }
-function Loading() { return <div className="loading-state"><span className="spinner" /><span>…</span></div>; }
-function Notice({ children, kind = 'error' }: { children: ReactNode; kind?: 'error' | 'success' }) { return <div role="status" className={`notice ${kind}`}>{children}</div>; }
+function Loading() { const { t } = usePreferences(); return <div className="loading-state" role="status" aria-live="polite"><span className="spinner" aria-hidden="true" /><span>{t.loading}</span></div>; }
+function Notice({ children, kind = 'error' }: { children: ReactNode; kind?: 'error' | 'success' }) { return <div role={kind === 'error' ? 'alert' : 'status'} aria-live={kind === 'error' ? 'assertive' : 'polite'} className={`notice ${kind}`}>{children}</div>; }
 function PageTitle({ eyebrow, title, action }: { eyebrow?: string; title: string; action?: ReactNode }) { return <div className="page-title"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h1>{title}</h1></div>{action}</div>; }
 
 function Landing() {
@@ -108,7 +109,7 @@ function AuthPage() {
         setInfo(t.activationSent); navigate(`/activate?username=${encodeURIComponent(username)}`);
       } else {
         const pair = await request<TokenPair>('/auth/login', { method: 'POST', body: form({ username, password, grant_type: 'password' }) });
-        sessionStorage.setItem('wbt-refresh', pair.refresh_token); setAccessToken(pair.access_token);
+        saveRefreshToken(pair.refresh_token); setAccessToken(pair.access_token);
         const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/');
       }
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -123,7 +124,7 @@ function ActivationPage() {
   const { t } = usePreferences(); const navigate = useNavigate(); const { setSession } = useSession(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
   const initialUser = new URLSearchParams(location.search).get('username') || '';
   const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setBusy(true); setError(''); const data = new FormData(event.currentTarget); const username = String(data.get('username')); const code = String(data.get('code'));
-    try { await request('/auth/activate', { method: 'POST', body: json({ username, code }) }); const pair = await request<TokenPair>('/auth/login', { method: 'POST', body: form({ username, password: String(data.get('password')), grant_type: 'password' }) }); sessionStorage.setItem('wbt-refresh', pair.refresh_token); setAccessToken(pair.access_token); const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try { await request('/auth/activate', { method: 'POST', body: json({ username, code }) }); const pair = await request<TokenPair>('/auth/login', { method: 'POST', body: form({ username, password: String(data.get('password')), grant_type: 'password' }) }); saveRefreshToken(pair.refresh_token); setAccessToken(pair.access_token); const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
   const resend = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); setError(''); try { await request('/auth/resend-activation', { method: 'POST', body: json({ username: String(data.get('username')), password: String(data.get('password')) }) }); setNotice(t.resendSuccess); } catch (e) { setError(errorMessage(e)); } };
   return <div className="narrow-page"><Link className="back-link" to="/auth">← {t.login}</Link><section className="form-card"><p className="eyebrow">{t.activateAccount}</p><h1>{t.activateAccount}</h1><p className="muted">{t.activationHint}</p><form className="form-stack" onSubmit={(e) => void submit(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required /><Field label={t.activationCode} name="code" required inputMode="numeric" pattern="\d{8}" maxLength={8} />{error && <Notice>{error}</Notice>}<button className="button primary full" disabled={busy}>{busy ? t.loading : t.activate}</button></form><hr /><p className="eyebrow">{t.forgotActivation}</p><form className="form-stack" onSubmit={(e) => void resend(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required />{notice && <Notice kind="success">{notice}</Notice>}<button className="button secondary full">{t.resend}</button></form></section></div>;
@@ -131,15 +132,16 @@ function ActivationPage() {
 
 function Dashboard() {
   const { session } = useSession(); const { t, number } = usePreferences();
-  const [lists, setLists] = useState<Wishlist[]>([]); const [archived, setArchived] = useState(false); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [showCreate, setShowCreate] = useState(false);
-  const load = useCallback(async () => { try { setLists(await request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=100`)); } catch (e) { setError(errorMessage(e)); } }, [archived]);
-  useEffect(() => { let active = true; request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=100`).then((data) => { if (active) setLists(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [archived]);
+  const [lists, setLists] = useState<Wishlist[]>([]); const [archived, setArchived] = useState(false); const [offset, setOffset] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [showCreate, setShowCreate] = useState(false);
+  const load = useCallback(async () => { setLoading(true); setError(''); try { setLists(await request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=20&offset=${offset}`)); } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); } }, [archived, offset]);
+  useEffect(() => { let active = true; request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=20&offset=${offset}`).then((data) => { if (active) setLists(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [archived, offset]);
   const create = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request('/wishlists/create', { method: 'POST', body: json({ wishlist_name: String(data.get('name')), is_public: data.get('public') === 'on' }) }); setShowCreate(false); await load(); } catch (e) { setError(errorMessage(e)); } };
   return <section className="dashboard"><PageTitle eyebrow={`${t.user} · ${session?.user.username}`} title={archived ? t.archived : t.wishlists} action={<button className="button primary" onClick={() => setShowCreate((v) => !v)}>{showCreate ? t.cancel : <><span>＋</span>{t.createWishlist}</>}</button>} />
-    <div className="page-toolbar"><div className="segmented"><button className={!archived ? 'active' : ''} onClick={() => setArchived(false)}>{t.wishlists}</button><button className={archived ? 'active' : ''} onClick={() => setArchived(true)}>{t.archived}</button></div><Link className="subtle-link" to="/explore">{t.explore} →</Link></div>
+    <div className="page-toolbar"><div className="segmented"><button className={!archived ? 'active' : ''} aria-pressed={!archived} onClick={() => { setLoading(true); setError(''); setOffset(0); setArchived(false); }}>{t.wishlists}</button><button className={archived ? 'active' : ''} aria-pressed={archived} onClick={() => { setLoading(true); setError(''); setOffset(0); setArchived(true); }}>{t.archived}</button></div><Link className="subtle-link" to="/explore">{t.explore} →</Link></div>
     {showCreate && <form className="inline-form create-form" onSubmit={(e) => void create(e)}><Field label={t.wishlistName} name="name" required maxLength={255} /><label className="check-field"><input name="public" type="checkbox" />{t.public}</label><button className="button primary">{t.create}</button></form>}
     {error && <Notice>{error}</Notice>}{loading ? <Loading /> : lists.length ? <div className="wishlist-grid">{lists.map((list, index) => <WishlistCard key={list.uuid} list={list} index={index} onChange={load} />)}</div> : <EmptyState title={t.empty} onCreate={() => setShowCreate(true)} />}
-    <div className="welcome-strip"><div className="welcome-icon">✧</div><div><strong>{t.tagline}</strong><p>{t.wishlistCount}: {number(lists.length)}</p></div></div>
+    {!loading && (offset > 0 || lists.length === 20) && <nav className="pagination" aria-label={t.pagination}><button className="button secondary" disabled={offset === 0} onClick={() => { setLoading(true); setOffset((value) => Math.max(0, value - 20)); }}>{t.previous}</button><span>{t.page} {number(offset / 20 + 1)}</span><button className="button secondary" disabled={lists.length < 20} onClick={() => { setLoading(true); setOffset((value) => value + 20); }}>{t.next}</button></nav>}
+    <div className="welcome-strip"><div className="welcome-icon">✧</div><div><strong>{t.tagline}</strong><p>{t.pageCount} {number(lists.length)}</p></div></div>
   </section>;
 }
 
@@ -147,17 +149,17 @@ function WishlistCard({ list, index, onChange }: { list: Wishlist; index: number
   const { t, date, number } = usePreferences(); const { session } = useSession(); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const owner = session?.user.username === list.owner_username;
   const action = async (path: string, method = 'POST', body?: unknown) => { setBusy(true); setErr(''); try { await request(path, { method, ...(body ? { body: json(body) } : {}) }); onChange(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   return <article className={`wishlist-card color-${index % 4}`}><div className="card-top"><span className="card-icon">{['✿', '✦', '♡', '✳'][index % 4]}</span><div className="card-menu">{list.is_public && <span className="tag">{t.public}</span>}{owner && <button className="icon-button" disabled={busy} title={list.is_archived ? t.unarchive : t.archive} onClick={() => void action(`/wishlists/${list.is_archived ? 'unarchive' : 'archive'}/${list.uuid}`)}>{list.is_archived ? '↶' : '⌑'}</button>}</div></div>
-    <Link to={`/wishlists/${list.uuid}`} className="card-title">{list.name}<span>↗</span></Link><p className="card-subtitle">{number(list.items.length)} {t.itemCount} · {date(list.created_at)}</p><div className="card-bottom"><span className="tiny-avatars">{list.owner_username.slice(0, 1).toUpperCase()}</span><span>{list.owner_username}</span>{owner && <button className="privacy-button" onClick={() => void action(`/wishlists/set-visibility/${list.uuid}`, 'POST', { is_public: !list.is_public })}>{list.is_public ? t.makePrivate : t.makePublic}</button>}</div>{err && <small className="inline-error">{err}</small>}</article>;
+    <Link to={`/wishlists/${list.uuid}`} state={{ wishlist: list }} className="card-title">{list.name}<span>↗</span></Link><p className="card-subtitle">{number(list.items.length)} {t.itemCount} · {date(list.created_at)}</p><div className="card-bottom"><span className="tiny-avatars">{list.owner_username.slice(0, 1).toUpperCase()}</span><span>{list.owner_username}</span>{owner && <button className="privacy-button" onClick={() => void action(`/wishlists/set-visibility/${list.uuid}`, 'POST', { is_public: !list.is_public })}>{list.is_public ? t.makePrivate : t.makePublic}</button>}</div>{err && <small className="inline-error">{err}</small>}</article>;
 }
 
 function WishlistPage() {
-  const { uuid = '' } = useParams(); const { t, date, number } = usePreferences(); const { session } = useSession(); const [list, setList] = useState<Wishlist | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [addOpen, setAddOpen] = useState(false); const [renameOpen, setRenameOpen] = useState(false);
-  const load = useCallback(async () => { try { setList(await request<Wishlist>(`/wishlists/${uuid}`)); } catch (e) { setError(errorMessage(e)); } }, [uuid]); useEffect(() => { let active = true; request<Wishlist>(`/wishlists/${uuid}`).then((data) => { if (active) setList(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [uuid]);
+  const { uuid = '' } = useParams(); const { t, date, number } = usePreferences(); const { session } = useSession(); const location = useLocation(); const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist; const sharedWishlist = !session && routeWishlist?.uuid === uuid ? routeWishlist : null; const [loadedList, setLoadedList] = useState<Wishlist | null>(null); const [loadedUuid, setLoadedUuid] = useState(''); const [error, setError] = useState(''); const [addOpen, setAddOpen] = useState(false); const [renameOpen, setRenameOpen] = useState(false); const list = sharedWishlist ?? (loadedList?.uuid === uuid ? loadedList : null); const isLoading = !sharedWishlist && loadedUuid !== uuid;
+  const load = useCallback(async () => { try { setLoadedList(await request<Wishlist>(`/wishlists/${uuid}`)); } catch (e) { setError(errorMessage(e)); } }, [uuid]); useEffect(() => { if (sharedWishlist) return; let active = true; request<Wishlist>(`/wishlists/${uuid}`).then((data) => { if (active) setLoadedList(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoadedUuid(uuid); }); return () => { active = false; }; }, [uuid, sharedWishlist]);
   const action = async (path: string, body?: unknown) => { setError(''); try { await request(path, { method: 'POST', ...(body ? { body: json(body) } : {}) }); await load(); } catch (e) { setError(errorMessage(e)); } };
   const addItem = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request(`/wishlists/add-item/${uuid}`, { method: 'POST', body: json({ name: String(data.get('name')), quantity: Number(data.get('quantity')), measurement_unit: String(data.get('unit')), priority: Number(data.get('priority')) }) }); setAddOpen(false); await load(); } catch (e) { setError(errorMessage(e)); } };
   const renameList = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request(`/wishlists/change-name/${uuid}`, { method: 'POST', body: json({ new_name: String(data.get('name')) }) }); setRenameOpen(false); await load(); } catch (e) { setError(errorMessage(e)); } };
   const removeItem = async (item: WishlistItem) => { if (!window.confirm(t.removeConfirm)) return; await action(`/wishlists/remove-item/${uuid}`, { item_uuid: item.uuid }); };
-  if (loading) return <Loading />;
+  if (isLoading) return <Loading />;
   if (!list) return <div className="narrow-page"><Notice>{error || t.notFound}</Notice><Link className="button secondary" to="/">{t.back}</Link></div>;
   const isOwner = session?.user.username === list.owner_username;
   return <section className="detail-page"><Link className="back-link" to="/">← {t.back}</Link><PageTitle eyebrow={`${list.owner_username} · ${date(list.created_at)}`} title={list.name} action={isOwner ? <div className="detail-actions"><button className="button secondary" onClick={() => setRenameOpen((v) => !v)}>{t.rename}</button><button className="button primary" onClick={() => setAddOpen((v) => !v)}>{addOpen ? t.cancel : `＋ ${t.addItem}`}</button></div> : <span className="tag large">{t.shared}</span>} />
@@ -173,18 +175,31 @@ function ItemRow({ item, owner, onPurchased, onRemove }: { item: WishlistItem; o
 function ProfilePage() {
   const { session, refreshUser } = useSession(); const { t } = usePreferences(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [confirming, setConfirming] = useState(false);
   const run = async (event: FormEvent<HTMLFormElement>, path: string, success: string) => { event.preventDefault(); const formElement = event.currentTarget; const data = new FormData(formElement); setError(''); setNotice(''); const body = Object.fromEntries([...data.entries()].map(([key, value]) => [key, String(value)])); try { await request(path, { method: path.endsWith('/confirm') ? 'POST' : 'PATCH', body: json(path.includes('email') && !path.endsWith('/confirm') ? { new_email: body.new_email } : path.includes('password') ? { old_password: body.old_password, new_password: body.new_password } : { code: body.code }) }); setNotice(success); if (path === '/users/me/email') setConfirming(true); else await refreshUser(); formElement.reset(); } catch (e) { setError(errorMessage(e)); } };
-  return <div className="narrow-page"><Link className="back-link" to="/">← {t.back}</Link><PageTitle eyebrow={t.profileName} title={session?.user.username || t.profile} /><div className="profile-summary"><span className="profile-avatar">{session?.user.username.slice(0, 1).toUpperCase()}</span><div><strong>{session?.user.email}</strong><small>{session?.user.is_active ? t.activate : t.loading}</small></div></div>{error && <Notice>{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}
+  return <div className="narrow-page"><Link className="back-link" to="/">← {t.back}</Link><PageTitle eyebrow={t.profileName} title={session?.user.username || t.profile} /><div className="profile-summary"><span className="profile-avatar">{session?.user.username.slice(0, 1).toUpperCase()}</span><div><strong>{session?.user.email}</strong><small>{session?.user.is_active ? t.accountActive : t.accountInactive}</small></div></div>{error && <Notice>{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}
     <section className="form-card profile-form"><h2>{t.changeEmail}</h2><p className="muted">{t.changeEmailRequestSent}</p><form className="form-stack" onSubmit={(e) => void run(e, '/users/me/email', t.changeEmailRequestSent)}><Field label={t.newEmail} name="new_email" type="email" required /><button className="button secondary">{t.changeEmail}</button></form>{confirming && <form className="form-stack confirm-email" onSubmit={(e) => void run(e, '/users/me/email/confirm', t.success)}><p className="muted">{t.emailConfirm}</p><Field label={t.activationCode} name="code" required pattern="\d{8}" maxLength={8} /><button className="button primary">{t.verifyEmail}</button></form>}</section>
     <section className="form-card profile-form"><h2>{t.changePassword}</h2><form className="form-stack" onSubmit={(e) => void run(e, '/users/me/password', t.success)}><Field label={t.oldPassword} name="old_password" type="password" required /><Field label={t.newPassword} name="new_password" type="password" required /><button className="button secondary">{t.changePassword}</button></form></section>
   </div>;
 }
 
 function AdminPage() {
-  const { t } = usePreferences(); const [users, setUsers] = useState<User[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [username, setUsername] = useState(''); const [searchResult, setSearchResult] = useState('');
-  const load = useCallback(async () => { try { setUsers(await request<User[]>('/users/?limit=100')); } catch (e) { setError(errorMessage(e)); } }, []); useEffect(() => { let active = true; request<User[]>('/users/?limit=100').then((data) => { if (active) setUsers(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
-  const act = async (path: string, body?: unknown) => { try { await request(path, { method: 'PATCH', ...(body ? { body: json(body) } : {}) }); await load(); } catch (e) { setError(errorMessage(e)); } };
-  const inspect = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); try { const result = await request<{ username: string }>(`/users/${encodeURIComponent(username)}`); setSearchResult(result.username); } catch (e) { setError(errorMessage(e)); setSearchResult(''); } };
-  return <section className="admin-page"><PageTitle eyebrow={t.admin} title={t.users} /><form className="inline-form search-form" onSubmit={(e) => void inspect(e)}><Field label={t.searchUser} value={username} onChange={(e) => setUsername(e.target.value)} /><button className="button secondary">{t.search}</button></form>{searchResult && <Notice kind="success">{t.user}: {searchResult}</Notice>}{error && <Notice>{error}</Notice>}{loading ? <Loading /> : users.length ? <div className="users-table"><div className="table-head"><span>{t.username}</span><span>{t.email}</span><span>{t.activate}</span><span>{t.admin}</span></div>{users.map((user) => <div className="user-row" key={user.username}><strong>{user.username}</strong><span>{user.email}</span><span className={user.is_active ? 'status-on' : 'status-off'}>{user.is_active ? t.activate : t.deactivateUser}</span><div className="user-actions"><button className="small-button" onClick={() => void act(`/admin/users/${encodeURIComponent(user.username)}/${user.is_active ? 'deactivate' : 'activate'}`)}>{user.is_active ? t.deactivateUser : t.activateUser}</button><button className="small-button" onClick={() => { const new_email = window.prompt(t.newEmail, user.email); if (new_email) void act(`/admin/users/${encodeURIComponent(user.username)}/email`, { new_email }); }}>✉</button><button className="small-button" onClick={() => { const new_password = window.prompt(t.adminPassword); if (new_password) void act(`/admin/users/${encodeURIComponent(user.username)}/password`, { new_password }); }}>•••</button></div></div>)}</div> : <EmptyState title={t.noUsers} />}</section>;
+  const { t } = usePreferences();
+  const [users, setUsers] = useState<PublicUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busyUser, setBusyUser] = useState('');
+  const [editing, setEditing] = useState<{ username: string; field: 'email' | 'password' } | null>(null);
+  useEffect(() => { let active = true; request<PublicUser[]>('/users/').then((data) => { if (active) setUsers(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
+  const act = async (username: string, action: 'activate' | 'deactivate' | 'email' | 'password', body?: unknown) => {
+    setBusyUser(username); setError(''); setNotice('');
+    try { await request(`/admin/users/${encodeURIComponent(username)}/${action}`, { method: 'PATCH', ...(body ? { body: json(body) } : {}) }); setEditing(null); setNotice(t.success); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { setBusyUser(''); }
+  };
+  return <section className="admin-page"><PageTitle eyebrow={t.admin} title={t.users} />
+    <p className="muted">{t.adminContractNote}</p>{error && <Notice>{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}
+    {loading ? <Loading /> : users.length ? <div className="users-table"><div className="table-head"><span>{t.username}</span><span>{t.adminActions}</span></div>{users.map(({ username }) => <div className="user-row" key={username}><strong>{username}</strong><div className="user-actions"><button className="small-button" disabled={busyUser === username} onClick={() => void act(username, 'activate')}>{t.activateUser}</button><button className="small-button" disabled={busyUser === username} onClick={() => void act(username, 'deactivate')}>{t.deactivateUser}</button><button className="small-button" disabled={busyUser === username} onClick={() => setEditing({ username, field: 'email' })}>{t.changeEmail}</button><button className="small-button" disabled={busyUser === username} onClick={() => setEditing({ username, field: 'password' })}>{t.adminPassword}</button></div>{editing?.username === username && <form className="admin-edit-form" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const value = String(data.get('value') ?? ''); void act(username, editing.field, editing.field === 'email' ? { new_email: value } : { new_password: value }); }}><Field label={editing.field === 'email' ? t.newEmail : t.newPassword} name="value" type={editing.field === 'email' ? 'email' : 'password'} required autoComplete="off" /><button className="button primary" disabled={busyUser === username}>{t.save}</button><button className="button secondary" type="button" onClick={() => setEditing(null)}>{t.cancel}</button></form>}</div>)}</div> : <EmptyState title={t.noUsers} />}
+  </section>;
 }
 
 function ExplorePage() {
@@ -192,9 +207,9 @@ function ExplorePage() {
   return <section className="narrow-page"><Link className="back-link" to="/">← {t.back}</Link><section className="form-card"><p className="eyebrow">{t.shared}</p><h1>{t.explore}</h1><form className="form-stack" onSubmit={(e) => { e.preventDefault(); navigate(`/explore/${encodeURIComponent(username)}`); }}><Field label={t.searchUser} value={username} onChange={(e) => setUsername(e.target.value)} required /><button className="button primary">{t.search} →</button></form></section></section>;
 }
 function PublicWishlists() {
-  const { username = '' } = useParams(); const { t } = usePreferences(); const [lists, setLists] = useState<Wishlist[]>([]); const [error, setError] = useState(''); const [loading, setLoading] = useState(true);
-  useEffect(() => { const controller = new AbortController(); void request<Wishlist[]>(toPath(username), { signal: controller.signal }).then(setLists).catch((e) => { if (e.name !== 'AbortError') setError(errorMessage(e)); }).finally(() => setLoading(false)); return () => controller.abort(); }, [username]);
-  return <section className="dashboard"><Link className="back-link" to="/explore">← {t.explore}</Link><PageTitle eyebrow={t.shared} title={username} />{error && <Notice>{error}</Notice>}{loading ? <Loading /> : lists.length ? <div className="wishlist-grid">{lists.filter((list) => list.is_public).map((list, index) => <WishlistCard key={list.uuid} list={list} index={index} onChange={() => {}} />)}</div> : <EmptyState title={t.empty} />}</section>;
+  const { username = '' } = useParams(); const { t, number } = usePreferences(); const [lists, setLists] = useState<Wishlist[]>([]); const [error, setError] = useState(''); const [loading, setLoading] = useState(true); const [offset, setOffset] = useState(0); const [revision, setRevision] = useState(0);
+  useEffect(() => { const controller = new AbortController(); void request<Wishlist[]>(toPath(username, offset), { signal: controller.signal }).then(setLists).catch((e) => { if (e.name !== 'AbortError') setError(errorMessage(e)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }); return () => controller.abort(); }, [username, offset, revision]);
+  return <section className="dashboard"><Link className="back-link" to="/explore">← {t.explore}</Link><PageTitle eyebrow={t.shared} title={username} />{error && <Notice>{error}</Notice>}{loading ? <Loading /> : lists.filter((list) => list.is_public && !list.is_archived).length ? <div className="wishlist-grid">{lists.filter((list) => list.is_public && !list.is_archived).map((list, index) => <WishlistCard key={list.uuid} list={list} index={index} onChange={() => setRevision((value) => value + 1)} />)}</div> : <EmptyState title={t.empty} />}{!loading && (offset > 0 || lists.length === 20) && <nav className="pagination" aria-label={t.pagination}><button className="button secondary" disabled={offset === 0} onClick={() => { setLoading(true); setOffset((value) => Math.max(0, value - 20)); }}>{t.previous}</button><span>{t.page} {number(offset / 20 + 1)}</span><button className="button secondary" disabled={lists.length < 20} onClick={() => { setLoading(true); setOffset((value) => value + 20); }}>{t.next}</button></nav>}</section>;
 }
 function EmptyState({ title, onCreate }: { title: string; onCreate?: () => void }) { const { t } = usePreferences(); return <div className="empty-state"><span className="empty-icon">✧</span><h2>{title}</h2>{onCreate && <button className="button secondary" onClick={onCreate}>{t.createWishlist}</button>}</div>; }
 function Field(props: { label: string; name?: string; type?: string; value?: string; defaultValue?: string; onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void; required?: boolean; autoComplete?: string; pattern?: string; maxLength?: number; min?: string; max?: string; inputMode?: 'numeric' | 'text' }) { const { label, ...input } = props; return <label className="field"><span>{label}</span><input aria-label={label} {...input} /></label>; }

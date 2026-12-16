@@ -166,3 +166,4 @@ secret.yaml
 .agent/
 .qoder/
 graphify-out/
+*TUTORIAL.md
