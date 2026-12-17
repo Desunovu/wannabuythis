@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { clearRefreshToken, errorMessage, form, getRefreshToken, json, request, saveRefreshToken, setAccessToken, setUnauthorizedHandler, type PublicUser, type TokenPair, type User, type Wishlist, type WishlistItem } from './api/client';
+import { clearRefreshToken, errorMessage, form, getRefreshToken, json, refreshSession, request, saveRefreshToken, setAccessToken, setUnauthorizedHandler, type PublicUser, type TokenPair, type User, type Wishlist, type WishlistItem } from './api/client';
 import { usePreferences } from './usePreferences';
 
 type Session = { user: User; accessToken: string };
@@ -28,14 +28,11 @@ export function App() {
     setUnauthorizedHandler(() => setSession(null));
     const resume = async () => {
       try {
-        const refreshToken = getRefreshToken();
-        if (refreshToken) {
-          const pair = await request<TokenPair>('/auth/refresh', { method: 'POST', body: json({ refresh_token: refreshToken }) });
-          setAccessToken(pair.access_token); saveRefreshToken(pair.refresh_token);
-          const user = await request<User>('/users/me');
-          if (active) setSessionState({ user, accessToken: pair.access_token });
-        }
-      } catch { clearRefreshToken(); }
+        const outcome = await refreshSession();
+        if (!active || outcome.status !== 'refreshed') return;
+        const user = await request<User>('/users/me');
+        if (active) setSessionState({ user, accessToken: outcome.tokens.access_token });
+      } catch { /* keep the saved refresh token so a transient failure can retry */ }
       finally { if (active) setLoading(false); }
     };
     void resume();
@@ -44,8 +41,8 @@ export function App() {
 
   const value = useMemo(() => ({ session, loading, setSession, refreshUser }), [session, loading, setSession, refreshUser]);
   return <SessionContext.Provider value={value}><Shell><Routes>
-    <Route path="/" element={session ? <Dashboard /> : <Landing />} />
-    <Route path="/auth" element={session ? <Navigate to="/" replace /> : <AuthPage />} />
+    <Route path="/" element={loading ? <Loading /> : session ? <Dashboard /> : <Landing />} />
+    <Route path="/auth" element={loading ? <Loading /> : session ? <Navigate to="/" replace /> : <AuthPage />} />
     <Route path="/activate" element={<ActivationPage />} />
     <Route path="/explore" element={<ExplorePage />} />
     <Route path="/explore/:username" element={<PublicWishlists />} />
@@ -153,8 +150,8 @@ function WishlistCard({ list, index, onChange }: { list: Wishlist; index: number
 }
 
 function WishlistPage() {
-  const { uuid = '' } = useParams(); const { t, date, number } = usePreferences(); const { session } = useSession(); const location = useLocation(); const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist; const sharedWishlist = !session && routeWishlist?.uuid === uuid ? routeWishlist : null; const [loadedList, setLoadedList] = useState<Wishlist | null>(null); const [loadedUuid, setLoadedUuid] = useState(''); const [error, setError] = useState(''); const [addOpen, setAddOpen] = useState(false); const [renameOpen, setRenameOpen] = useState(false); const list = sharedWishlist ?? (loadedList?.uuid === uuid ? loadedList : null); const isLoading = !sharedWishlist && loadedUuid !== uuid;
-  const load = useCallback(async () => { try { setLoadedList(await request<Wishlist>(`/wishlists/${uuid}`)); } catch (e) { setError(errorMessage(e)); } }, [uuid]); useEffect(() => { if (sharedWishlist) return; let active = true; request<Wishlist>(`/wishlists/${uuid}`).then((data) => { if (active) setLoadedList(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoadedUuid(uuid); }); return () => { active = false; }; }, [uuid, sharedWishlist]);
+  const { uuid = '' } = useParams(); const { t, date, number } = usePreferences(); const { session, loading } = useSession(); const location = useLocation(); const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist; const sharedWishlist = !session && routeWishlist?.uuid === uuid ? routeWishlist : null; const [loadedList, setLoadedList] = useState<Wishlist | null>(null); const [loadedUuid, setLoadedUuid] = useState(''); const [error, setError] = useState(''); const [addOpen, setAddOpen] = useState(false); const [renameOpen, setRenameOpen] = useState(false); const list = sharedWishlist ?? (loadedList?.uuid === uuid ? loadedList : null); const isLoading = loading || (!sharedWishlist && loadedUuid !== uuid);
+  const load = useCallback(async () => { try { setLoadedList(await request<Wishlist>(`/wishlists/${uuid}`)); } catch (e) { setError(errorMessage(e)); } }, [uuid]); useEffect(() => { if (loading || sharedWishlist) return; let active = true; request<Wishlist>(`/wishlists/${uuid}`).then((data) => { if (active) { setLoadedList(data); setError(''); } }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoadedUuid(uuid); }); return () => { active = false; }; }, [uuid, sharedWishlist, loading, session?.user.username]);
   const action = async (path: string, body?: unknown) => { setError(''); try { await request(path, { method: 'POST', ...(body ? { body: json(body) } : {}) }); await load(); } catch (e) { setError(errorMessage(e)); } };
   const addItem = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request(`/wishlists/add-item/${uuid}`, { method: 'POST', body: json({ name: String(data.get('name')), quantity: Number(data.get('quantity')), measurement_unit: String(data.get('unit')), priority: Number(data.get('priority')) }) }); setAddOpen(false); await load(); } catch (e) { setError(errorMessage(e)); } };
   const renameList = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request(`/wishlists/change-name/${uuid}`, { method: 'POST', body: json({ new_name: String(data.get('name')) }) }); setRenameOpen(false); await load(); } catch (e) { setError(errorMessage(e)); } };

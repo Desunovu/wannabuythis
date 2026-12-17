@@ -8,7 +8,12 @@ export type Unit = components['schemas']['MeasurementUnit'];
 export type Priority = components['schemas']['Priority'];
 let accessToken: string | null = null;
 let onUnauthorized: (() => void) | undefined;
-let refreshInFlight: Promise<boolean> | null = null;
+export type RefreshOutcome =
+  | { status: 'refreshed'; tokens: TokenPair }
+  | { status: 'missing' }
+  | { status: 'rejected' }
+  | { status: 'error' };
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
 export function setAccessToken(token: string | null) { accessToken = token; }
 export function setUnauthorizedHandler(handler: () => void) { onUnauthorized = handler; }
@@ -23,6 +28,33 @@ export class ApiError extends Error {
   }
 }
 
+export function refreshSession(): Promise<RefreshOutcome> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return Promise.resolve({ status: 'missing' });
+  refreshInFlight ??= fetch('/api/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  })
+    .then(async (refreshResponse): Promise<RefreshOutcome> => {
+      if (!refreshResponse.ok) {
+        if (refreshResponse.status >= 400 && refreshResponse.status < 500 && refreshResponse.status !== 429) {
+          clearRefreshToken();
+          setAccessToken(null);
+          return { status: 'rejected' };
+        }
+        return { status: 'error' };
+      }
+      const pair = await refreshResponse.json() as TokenPair;
+      setAccessToken(pair.access_token);
+      saveRefreshToken(pair.refresh_token);
+      return { status: 'refreshed', tokens: pair };
+    })
+    .catch((): RefreshOutcome => ({ status: 'error' }))
+    .finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const send = (token: string | null) => {
     const headers = new Headers(init.headers);
@@ -32,21 +64,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   };
   let response = await send(accessToken);
   if (response.status === 401 && !path.startsWith('/auth/')) {
-    try {
-      const refreshToken = getRefreshToken();
-      if (refreshToken) {
-        refreshInFlight ??= fetch('/api/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) })
-          .then(async (refreshResponse) => {
-            if (!refreshResponse.ok) throw new Error('Refresh failed');
-            const pair = await refreshResponse.json() as TokenPair;
-            setAccessToken(pair.access_token); saveRefreshToken(pair.refresh_token);
-            return true;
-          }).catch(() => { clearRefreshToken(); setAccessToken(null); return false; })
-          .finally(() => { refreshInFlight = null; });
-        if (await refreshInFlight) response = await send(accessToken);
-      }
-    } catch { clearRefreshToken(); }
-    if (response.status === 401) onUnauthorized?.();
+    const outcome = await refreshSession();
+    if (outcome.status === 'refreshed') response = await send(accessToken);
+    if (response.status === 401 && outcome.status !== 'error') onUnauthorized?.();
   }
   const body = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError(response.status, body?.detail ?? body);
