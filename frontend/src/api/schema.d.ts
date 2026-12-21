@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Users */
+        get: operations["admin_user_queries_get_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{username}/activate": {
         parameters: {
             query?: never;
@@ -183,40 +200,6 @@ export interface paths {
         };
         /** Get Me */
         get: operations["user_queries_get_me"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/users/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Users */
-        get: operations["user_queries_get_users"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/users/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get User */
-        get: operations["user_queries_get_user"];
         put?: never;
         post?: never;
         delete?: never;
@@ -554,6 +537,13 @@ export interface components {
             measurement_unit: components["schemas"]["MeasurementUnit"];
             priority: components["schemas"]["Priority"];
         };
+        /** AdminUserResponse */
+        AdminUserResponse: {
+            /** Username */
+            username: string;
+            /** Is Active */
+            is_active: boolean;
+        };
         /** Body_login_auth_login_post */
         Body_login_auth_login_post: {
             /** Grant Type */
@@ -641,11 +631,6 @@ export interface components {
          * @enum {integer}
          */
         Priority: 1 | 2 | 3;
-        /** PublicUserResponse */
-        PublicUserResponse: {
-            /** Username */
-            username: string;
-        };
         /** RefreshTokenRequest */
         RefreshTokenRequest: {
             /** Refresh Token */
@@ -761,6 +746,40 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_user_queries_get_users: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of users to return */
+                limit?: number;
+                /** @description Number of users to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_user_commands_activate_user: {
         parameters: {
             query?: never;
@@ -1107,57 +1126,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
-                };
-            };
-        };
-    };
-    user_queries_get_users: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicUserResponse"][];
-                };
-            };
-        };
-    };
-    user_queries_get_user: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicUserResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

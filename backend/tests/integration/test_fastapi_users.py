@@ -1,3 +1,6 @@
+import pytest
+
+from src.config import settings
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.verification_codes import (
     generate_verification_code,
@@ -17,7 +20,6 @@ CHANGE_EMAIL_URL = "/users/me/email"
 CONFIRM_EMAIL_CHANGE_URL = "/users/me/email/confirm"
 CHANGE_PASSWORD_URL = "/users/me/password"
 GET_CURRENT_USER_URL = "/users/me"
-GET_USERS_URL = "/users"
 
 
 def _login(client, username, password):
@@ -37,6 +39,50 @@ def _email_change_code(client, username):
 
 
 class TestFastAPIUsersAdminRoutes:
+    def test_get_users_returns_paginated_account_state(
+        self,
+        admin_client_with_deactivated_user,
+        admin_user,
+        deactivated_user,
+    ):
+        ordered = sorted([admin_user.username, deactivated_user.username])
+        expected = [
+            {"username": username, "is_active": username == admin_user.username}
+            for username in ordered
+        ]
+
+        response = admin_client_with_deactivated_user.get(ADMIN_USERS_URL)
+        page = admin_client_with_deactivated_user.get(
+            ADMIN_USERS_URL, params={"limit": 1, "offset": 1}
+        )
+
+        assert response.status_code == page.status_code == 200
+        assert response.json() == expected
+        assert page.json() == expected[1:]
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"limit": 0},
+            {"offset": -1},
+            {"limit": settings.users_pagination_max_size + 1},
+        ],
+    )
+    def test_get_users_rejects_invalid_pagination(self, admin_client, params):
+        response = admin_client.get(ADMIN_USERS_URL, params=params)
+
+        assert response.status_code == 422
+
+    def test_get_users_requires_admin(self, user_client):
+        response = user_client.get(ADMIN_USERS_URL)
+
+        assert response.status_code == 403
+
+    def test_get_users_requires_authentication(self, client):
+        response = client.get(ADMIN_USERS_URL)
+
+        assert response.status_code == 401
+
     def test_activate_user(self, admin_client_with_deactivated_user, deactivated_user):
         url = f"{ADMIN_USERS_URL}/{deactivated_user.username}/activate"
         response = admin_client_with_deactivated_user.patch(url)
@@ -244,28 +290,9 @@ class TestFastAPIUsersQueryRoutes:
         assert body["username"] == user.username
         assert set(body) == {"username", "email", "is_active", "is_superuser"}
 
-    def test_get_users(self, user_client):
-        response = user_client.get(GET_USERS_URL)
-        assert response.status_code == 200
-        assert len(response.json()) > 0
-        assert set(response.json()[0]) == {"username"}
-
-    def test_get_user(self, client_with_user, user):
-        url = f"{GET_USERS_URL}/{user.username}"
-        response = client_with_user.get(url)
-        assert response.status_code == 200
-        assert response.json()["username"] == user.username
-        assert set(response.json()) == {"username"}
-
-    def test_get_user_ignoring_username_case(self, client_with_user, user):
-        url = f"{GET_USERS_URL}/{user.username.upper()}"
-        response = client_with_user.get(url)
-        assert response.status_code == 200
-        assert response.json()["username"] == user.username
-
-    def test_get_user_invalid_username_returns_404(self, client_with_user):
-        response = client_with_user.get(f"{GET_USERS_URL}/non-existing-user")
-        assert response.status_code == 404
+    def test_public_user_directory_is_not_exposed(self, client_with_user, user):
+        assert client_with_user.get("/users").status_code == 404
+        assert client_with_user.get(f"/users/{user.username}").status_code == 404
 
 
 class TestFastAPIUsersSessionRevocation:

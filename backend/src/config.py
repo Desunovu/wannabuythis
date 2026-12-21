@@ -167,6 +167,17 @@ class Settings(BaseSettings):
         le=1_000,
         description="Maximum page size of wishlist list endpoints",
     )
+    users_pagination_default_size: int = Field(
+        default=20,
+        ge=1,
+        description="Default page size of user list endpoints",
+    )
+    users_pagination_max_size: int = Field(
+        default=100,
+        ge=1,
+        le=1_000,
+        description="Maximum page size of user list endpoints",
+    )
 
     # Computed properties
     @property
@@ -232,11 +243,14 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def ensure_pagination_limits(self) -> Self:
         """Keep the default page size within the allowed maximum."""
-        if self.wishlists_pagination_default_size > self.wishlists_pagination_max_size:
-            raise ValueError(
-                "WISHLISTS_PAGINATION_DEFAULT_SIZE must not exceed "
-                + "WISHLISTS_PAGINATION_MAX_SIZE"
-            )
+        for name in ("wishlists", "users"):
+            default = getattr(self, f"{name}_pagination_default_size")
+            maximum = getattr(self, f"{name}_pagination_max_size")
+            if default > maximum:
+                raise ValueError(
+                    f"{name.upper()}_PAGINATION_DEFAULT_SIZE must not exceed "
+                    f"{name.upper()}_PAGINATION_MAX_SIZE"
+                )
         return self
 
     @field_validator("base_url")

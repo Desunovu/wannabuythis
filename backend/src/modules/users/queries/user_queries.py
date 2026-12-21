@@ -8,8 +8,9 @@ from src.modules.users.domain.model import User
 from src.shared.domain.username import normalize_username
 
 
-def get_all_users(session: Session) -> Sequence[User]:
-    return session.scalars(select(User)).all()
+def get_all_users(session: Session, *, limit: int, offset: int = 0) -> Sequence[User]:
+    query = select(User).order_by(User.username).limit(limit).offset(offset)
+    return session.scalars(query).all()
 
 
 def get_user_by_username(session: Session, username: str) -> User:

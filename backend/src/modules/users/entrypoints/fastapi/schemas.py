@@ -16,10 +16,11 @@ class UserResponse(BaseModel):
     is_superuser: bool
 
 
-class PublicUserResponse(BaseModel):
+class AdminUserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
 
     username: str
+    is_active: bool
 
 
 class ResendActivationCodeRequest(BaseModel):

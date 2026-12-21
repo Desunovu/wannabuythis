@@ -1,6 +1,6 @@
 import type { components } from './schema';
 export type User = components['schemas']['UserResponse'];
-export type PublicUser = components['schemas']['PublicUserResponse'];
+export type AdminUser = components['schemas']['AdminUserResponse'];
 export type Wishlist = components['schemas']['WishlistResponse'];
 export type WishlistItem = components['schemas']['WishlistItemResponse'];
 export type TokenPair = components['schemas']['TokenPairResponse'];
