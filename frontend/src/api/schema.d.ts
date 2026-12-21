@@ -543,6 +543,8 @@ export interface components {
             username: string;
             /** Is Active */
             is_active: boolean;
+            /** Is Superuser */
+            is_superuser: boolean;
         };
         /** Body_login_auth_login_post */
         Body_login_auth_login_post: {

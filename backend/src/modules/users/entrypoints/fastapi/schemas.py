@@ -21,6 +21,7 @@ class AdminUserResponse(BaseModel):
 
     username: str
     is_active: bool
+    is_superuser: bool
 
 
 class ResendActivationCodeRequest(BaseModel):

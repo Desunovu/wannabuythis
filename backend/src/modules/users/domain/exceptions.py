@@ -38,3 +38,8 @@ class UserAlreadyActive(ConflictException):
 class UserAlreadyDeactivated(ConflictException):
     def __init__(self, username: str):
         super().__init__(f"User {username} is already deactivated")
+
+
+class SuperuserCannotBeDeactivated(Forbidden):
+    def __init__(self, username: str):
+        super().__init__(f"User '{username}' is a superuser and cannot be deactivated")

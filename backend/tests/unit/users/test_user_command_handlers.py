@@ -30,6 +30,7 @@ from src.modules.users.domain.commands import (
     RevokeRefreshToken,
 )
 from src.modules.users.domain.exceptions import (
+    SuperuserCannotBeDeactivated,
     UserActive,
     UserAlreadyActive,
     UserAlreadyDeactivated,
@@ -992,3 +993,22 @@ class TestDeactivateUser:
         uow.user_repository.add(deactivated_user)
         with pytest.raises(UserAlreadyDeactivated):
             mediator.handle(DeactivateUser(username=deactivated_user.username))
+
+    def test_deactivate_superuser(self, mediator, uow, admin_user, refresh_token_store):
+        _store_refresh_token(
+            refresh_token_store=refresh_token_store,
+            username=admin_user.username,
+            token="admin-user-token",
+            expires_in=datetime.timedelta(days=1),
+        )
+        uow.user_repository.add(admin_user)
+
+        with pytest.raises(SuperuserCannotBeDeactivated):
+            mediator.handle(DeactivateUser(username=admin_user.username))
+
+        assert admin_user.is_active is True
+        stored = refresh_token_store.get_by_hash(
+            RefreshTokenService.hash_token("admin-user-token")
+        )
+        assert stored is not None
+        assert not stored.is_revoked()

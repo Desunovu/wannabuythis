@@ -8,6 +8,7 @@ from src.modules.users.domain.events import (
     UserDeactivated,
 )
 from src.modules.users.domain.exceptions import (
+    SuperuserCannotBeDeactivated,
     UserAlreadyActive,
     UserAlreadyDeactivated,
 )
@@ -43,6 +44,8 @@ class User(AggregateRoot):
         self._add_event(UserActivated(self.username))
 
     def deactivate(self):
+        if self.is_superuser:
+            raise SuperuserCannotBeDeactivated(self.username)
         if not self.is_active:
             raise UserAlreadyDeactivated(self.username)
         self.is_active = False

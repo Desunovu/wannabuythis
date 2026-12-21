@@ -47,7 +47,11 @@ class TestFastAPIUsersAdminRoutes:
     ):
         ordered = sorted([admin_user.username, deactivated_user.username])
         expected = [
-            {"username": username, "is_active": username == admin_user.username}
+            {
+                "username": username,
+                "is_active": username == admin_user.username,
+                "is_superuser": username == admin_user.username,
+            }
             for username in ordered
         ]
 
