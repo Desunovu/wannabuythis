@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, errorMessage, refreshSession, request, setAccessToken, setUnauthorizedHandler } from './client';
+import { ApiError, errorMessage, forgetSession, refreshSession, rememberSession, request, setAccessToken, setUnauthorizedHandler } from './client';
 
-afterEach(() => { vi.unstubAllGlobals(); setAccessToken(null); setUnauthorizedHandler(() => {}); sessionStorage.removeItem('wbt-refresh'); });
+afterEach(() => { vi.unstubAllGlobals(); setAccessToken(null); forgetSession(); setUnauthorizedHandler(() => {}); });
 
 describe('API request handling', () => {
   it('returns JSON and attaches the in-memory bearer token', async () => {
@@ -9,6 +9,7 @@ describe('API request handling', () => {
     vi.stubGlobal('fetch', fetchMock); setAccessToken('access-value');
     await expect(request<{ value: number }>('/sample')).resolves.toEqual({ value: 3 });
     expect(fetchMock.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer access-value');
+    expect(fetchMock.mock.calls[0][1].credentials).toBe('same-origin');
   });
 
   it('accepts empty successful responses', async () => {
@@ -29,22 +30,33 @@ describe('API request handling', () => {
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 
-  it('refreshes an expired access token and retries the original request once', async () => {
-    sessionStorage.setItem('wbt-refresh', 'refresh-old'); setAccessToken('access-old');
+  it('refreshes with the session cookie and retries an expired access token once', async () => {
+    setAccessToken('access-old'); rememberSession();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'Expired' }), { status: 401 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'access-new', refresh_token: 'refresh-new', token_type: 'bearer' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'access-new', token_type: 'bearer' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ value: 42 }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     await expect(request<{ value: number }>('/protected')).resolves.toEqual({ value: 42 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('Authorization')).toBe('Bearer access-old');
-    expect(new Headers(fetchMock.mock.calls[2][1].headers).get('Authorization')).toBe('Bearer access-new');
-    expect(sessionStorage.getItem('wbt-refresh')).toBe('refresh-new');
+    expect(fetchMock.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer access-old');
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh');
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+    expect(fetchMock.mock.calls[1][1].body).toBeUndefined();
+    expect(fetchMock.mock.calls[2][1].headers.get('Authorization')).toBe('Bearer access-new');
+    expect(sessionStorage.getItem('wbt-refresh')).toBeNull();
+    expect(localStorage.getItem('wbt-refresh')).toBeNull();
+  });
+
+  it('skips the refresh request when there is no session hint', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(refreshSession()).resolves.toEqual({ status: 'missing' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('shares one refresh request between concurrent callers', async () => {
-    sessionStorage.setItem('wbt-refresh', 'refresh-old'); setAccessToken('access-old');
+    setAccessToken('access-old'); rememberSession();
     let releaseRefresh!: () => void;
     const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
     let refreshCalls = 0;
@@ -52,7 +64,7 @@ describe('API request handling', () => {
       if (input === '/api/auth/refresh') {
         refreshCalls++;
         await refreshGate;
-        return new Response(JSON.stringify({ access_token: 'access-new', refresh_token: 'refresh-new', token_type: 'bearer' }), { status: 200 });
+        return new Response(JSON.stringify({ access_token: 'access-new', token_type: 'bearer' }), { status: 200 });
       }
       const auth = new Headers(init?.headers).get('Authorization');
       if (auth === 'Bearer access-old') return new Response(JSON.stringify({ detail: 'Expired' }), { status: 401 });
@@ -67,25 +79,25 @@ describe('API request handling', () => {
     expect(refreshCalls).toBe(1);
   });
 
-  it('keeps the refresh token when the refresh request fails transiently', async () => {
-    sessionStorage.setItem('wbt-refresh', 'refresh-old');
+  it('returns an error outcome when refresh fails transiently', async () => {
+    rememberSession();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     await expect(refreshSession()).resolves.toEqual({ status: 'error' });
-    expect(sessionStorage.getItem('wbt-refresh')).toBe('refresh-old');
   });
 
-  it('keeps the refresh token on server errors and clears it when the server rejects it', async () => {
-    sessionStorage.setItem('wbt-refresh', 'refresh-old');
+  it('returns error on server failures and rejected on client errors when refreshing', async () => {
+    rememberSession();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 })));
     await expect(refreshSession()).resolves.toEqual({ status: 'error' });
-    expect(sessionStorage.getItem('wbt-refresh')).toBe('refresh-old');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'Invalid refresh token' }), { status: 401 })));
     await expect(refreshSession()).resolves.toEqual({ status: 'rejected' });
-    expect(sessionStorage.getItem('wbt-refresh')).toBeNull();
+    rememberSession();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(null, { status: 429 })));
+    await expect(refreshSession()).resolves.toEqual({ status: 'error' });
   });
 
   it('does not sign out when the refresh fails because of a network error', async () => {
-    sessionStorage.setItem('wbt-refresh', 'refresh-old'); setAccessToken('access-old');
+    setAccessToken('access-old'); rememberSession();
     const onUnauthorized = vi.fn(); setUnauthorizedHandler(onUnauthorized);
     const fetchMock = vi.fn((input: string) => input === '/api/auth/refresh'
       ? Promise.reject(new TypeError('offline'))
@@ -93,7 +105,6 @@ describe('API request handling', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(request('/protected')).rejects.toBeInstanceOf(ApiError);
     expect(onUnauthorized).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('wbt-refresh')).toBe('refresh-old');
   });
 
   it('keeps network errors distinguishable from server errors', async () => {

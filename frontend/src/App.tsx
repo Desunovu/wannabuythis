@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { clearRefreshToken, errorMessage, form, getRefreshToken, json, refreshSession, request, saveRefreshToken, setAccessToken, setUnauthorizedHandler, type AdminUser, type TokenPair, type User, type Wishlist, type WishlistItem } from './api/client';
+import { errorMessage, form, forgetSession, json, refreshSession, rememberSession, request, setAccessToken, setUnauthorizedHandler, type AccessToken, type AdminUser, type User, type Wishlist, type WishlistItem } from './api/client';
 import { usePreferences } from './usePreferences';
 
 type Session = { user: User; accessToken: string };
@@ -17,7 +17,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const setSession = useCallback((next: Session | null) => {
     setSessionState(next); setAccessToken(next?.accessToken ?? null);
-    if (!next) clearRefreshToken();
+    if (!next) forgetSession();
   }, []);
   const refreshUser = useCallback(async () => {
     if (!session) return;
@@ -34,7 +34,7 @@ export function App() {
         if (!active || outcome.status !== 'refreshed') return;
         const user = await request<User>('/users/me');
         if (active) setSessionState({ user, accessToken: outcome.tokens.access_token });
-      } catch { /* keep the saved refresh token so a transient failure can retry */ }
+      } catch { /* keep the session cookie so a transient failure can retry */ }
       finally { if (active) setLoading(false); }
     };
     void resume();
@@ -61,7 +61,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { lang, theme, t, setLang, setTheme } = usePreferences();
   const navigate = useNavigate();
   const signOut = async () => {
-    try { const token = getRefreshToken(); if (token) await request('/auth/logout', { method: 'POST', body: json({ refresh_token: token }) }); } catch { /* local sign-out still completes */ }
+    try { await request('/auth/logout', { method: 'POST' }); } catch { /* local sign-out still completes */ }
     setSession(null); navigate('/');
   };
   return <div className="app-shell">
@@ -107,8 +107,8 @@ function AuthPage() {
         await request('/auth/register', { method: 'POST', body: form({ username, email: String(data.get('email') || ''), password }) });
         setInfo(t.activationSent); navigate(`/activate?username=${encodeURIComponent(username)}`);
       } else {
-        const pair = await request<TokenPair>('/auth/login', { method: 'POST', body: form({ username, password, grant_type: 'password' }) });
-        saveRefreshToken(pair.refresh_token); setAccessToken(pair.access_token);
+        const pair = await request<AccessToken>('/auth/login', { method: 'POST', body: form({ username, password, grant_type: 'password' }) });
+        setAccessToken(pair.access_token); rememberSession();
         const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/');
       }
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -123,7 +123,7 @@ function ActivationPage() {
   const { t } = usePreferences(); const navigate = useNavigate(); const { setSession } = useSession(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
   const initialUser = new URLSearchParams(location.search).get('username') || '';
   const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setBusy(true); setError(''); const data = new FormData(event.currentTarget); const username = String(data.get('username')); const code = String(data.get('code'));
-    try { await request('/auth/activate', { method: 'POST', body: json({ username, code }) }); const pair = await request<TokenPair>('/auth/login', { method: 'POST', body: form({ username, password: String(data.get('password')), grant_type: 'password' }) }); saveRefreshToken(pair.refresh_token); setAccessToken(pair.access_token); const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try { await request('/auth/activate', { method: 'POST', body: json({ username, code }) }); const pair = await request<AccessToken>('/auth/login', { method: 'POST', body: form({ username, password: String(data.get('password')), grant_type: 'password' }) }); setAccessToken(pair.access_token); rememberSession(); const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
   const resend = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); setError(''); try { await request('/auth/resend-activation', { method: 'POST', body: json({ username: String(data.get('username')), password: String(data.get('password')) }) }); setNotice(t.resendSuccess); } catch (e) { setError(errorMessage(e)); } };
   return <div className="narrow-page"><Link className="back-link" to="/auth">← {t.login}</Link><section className="form-card"><p className="eyebrow">{t.activateAccount}</p><h1>{t.activateAccount}</h1><p className="muted">{t.activationHint}</p><form className="form-stack" onSubmit={(e) => void submit(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required /><Field label={t.activationCode} name="code" required inputMode="numeric" pattern="\d{8}" maxLength={8} />{error && <Notice>{error}</Notice>}<button className="button primary full" disabled={busy}>{busy ? t.loading : t.activate}</button></form><hr /><p className="eyebrow">{t.forgotActivation}</p><form className="form-stack" onSubmit={(e) => void resend(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required />{notice && <Notice kind="success">{notice}</Notice>}<button className="button secondary full">{t.resend}</button></form></section></div>;

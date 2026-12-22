@@ -3,23 +3,29 @@ export type User = components['schemas']['UserResponse'];
 export type AdminUser = components['schemas']['AdminUserResponse'];
 export type Wishlist = components['schemas']['WishlistResponse'];
 export type WishlistItem = components['schemas']['WishlistItemResponse'];
-export type TokenPair = components['schemas']['TokenPairResponse'];
+export type AccessToken = components['schemas']['AccessTokenResponse'];
 export type Unit = components['schemas']['MeasurementUnit'];
 export type Priority = components['schemas']['Priority'];
 let accessToken: string | null = null;
 let onUnauthorized: (() => void) | undefined;
 export type RefreshOutcome =
-  | { status: 'refreshed'; tokens: TokenPair }
+  | { status: 'refreshed'; tokens: AccessToken }
   | { status: 'missing' }
   | { status: 'rejected' }
   | { status: 'error' };
 let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
+// The refresh token lives in an httpOnly cookie, so the browser cannot see it.
+// This non-secret hint tells the next page load whether a refresh is worth attempting.
+const SESSION_HINT_KEY = 'wbt-has-session';
+function hasSessionHint(): boolean {
+  try { return localStorage.getItem(SESSION_HINT_KEY) !== null; } catch { return false; }
+}
+export function rememberSession(): void { try { localStorage.setItem(SESSION_HINT_KEY, '1'); } catch { /* storage may be unavailable */ } }
+export function forgetSession(): void { try { localStorage.removeItem(SESSION_HINT_KEY); } catch { /* storage may be unavailable */ } }
+
 export function setAccessToken(token: string | null) { accessToken = token; }
 export function setUnauthorizedHandler(handler: () => void) { onUnauthorized = handler; }
-export function getRefreshToken(): string | null { try { return sessionStorage.getItem('wbt-refresh'); } catch { return null; } }
-export function saveRefreshToken(token: string): void { try { sessionStorage.setItem('wbt-refresh', token); } catch { /* storage may be unavailable */ } }
-export function clearRefreshToken(): void { try { sessionStorage.removeItem('wbt-refresh'); } catch { /* storage may be unavailable */ } }
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: unknown) {
@@ -29,25 +35,22 @@ export class ApiError extends Error {
 }
 
 export function refreshSession(): Promise<RefreshOutcome> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return Promise.resolve({ status: 'missing' });
+  if (!hasSessionHint()) return Promise.resolve({ status: 'missing' });
   refreshInFlight ??= fetch('/api/auth/refresh', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token: refreshToken }),
+    credentials: 'same-origin',
   })
     .then(async (refreshResponse): Promise<RefreshOutcome> => {
       if (!refreshResponse.ok) {
         if (refreshResponse.status >= 400 && refreshResponse.status < 500 && refreshResponse.status !== 429) {
-          clearRefreshToken();
+          forgetSession();
           setAccessToken(null);
           return { status: 'rejected' };
         }
         return { status: 'error' };
       }
-      const pair = await refreshResponse.json() as TokenPair;
+      const pair = await refreshResponse.json() as AccessToken;
       setAccessToken(pair.access_token);
-      saveRefreshToken(pair.refresh_token);
       return { status: 'refreshed', tokens: pair };
     })
     .catch((): RefreshOutcome => ({ status: 'error' }))
@@ -60,7 +63,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     const headers = new Headers(init.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
     if (init.body && !(init.body instanceof URLSearchParams) && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
-    return fetch(`/api${path}`, { ...init, headers });
+    return fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' });
   };
   let response = await send(accessToken);
   if (response.status === 401 && !path.startsWith('/auth/')) {

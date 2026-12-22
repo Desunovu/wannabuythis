@@ -1,9 +1,14 @@
 import pytest
+from starlette.requests import Request
 
 from src.config import settings
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.verification_codes import (
     generate_verification_code,
+)
+from src.modules.users.entrypoints.fastapi.auth_router import (
+    REFRESH_COOKIE_NAME,
+    _refresh_cookie_path,
 )
 from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
@@ -28,7 +33,9 @@ def _login(client, username, password):
         data={"username": username, "password": password},
     )
     assert response.status_code == 200
-    return response.json()
+    refresh_token = response.cookies.get(REFRESH_COOKIE_NAME)
+    assert refresh_token
+    return response.json(), refresh_token
 
 
 def _email_change_code(client, username):
@@ -142,14 +149,28 @@ class TestFastAPIUsersAuthRoutes:
         assert response.status_code == 422
 
     def test_login(self, user_client, user, valid_password):
-        token_pair = _login(user_client, user.username, valid_password)
+        response = user_client.post(
+            url=AUTH_LOGIN_URL,
+            data={"username": user.username, "password": valid_password},
+        )
+        assert response.status_code == 200
+        token_pair = response.json()
+        assert set(token_pair) == {"access_token", "token_type"}
         assert token_pair["access_token"]
-        assert token_pair["refresh_token"]
         assert token_pair["token_type"] == "bearer"
+
+        refresh_token = response.cookies.get(REFRESH_COOKIE_NAME)
+        assert refresh_token
+        set_cookie = response.headers["set-cookie"]
+        assert "HttpOnly" in set_cookie
+        assert "SameSite=strict" in set_cookie
+        assert "Path=/auth" in set_cookie
+        expected_max_age = int(settings.refresh_token_lifetime.total_seconds())
+        assert f"Max-Age={expected_max_age}" in set_cookie
 
         with app_refresh_token_store(user_client) as refresh_token_store:
             stored_refresh_token = refresh_token_store.get_by_hash(
-                RefreshTokenService.hash_token(token_pair["refresh_token"])
+                RefreshTokenService.hash_token(refresh_token)
             )
 
         assert stored_refresh_token is not None
@@ -163,44 +184,54 @@ class TestFastAPIUsersAuthRoutes:
         assert response.status_code == 404
 
     def test_refresh(self, client_with_user, user, valid_password):
-        old_token_pair = _login(client_with_user, user.username, valid_password)
+        _, old_refresh_token = _login(client_with_user, user.username, valid_password)
 
-        response = client_with_user.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": old_token_pair["refresh_token"]},
-        )
+        response = client_with_user.post(url=AUTH_REFRESH_URL)
 
         assert response.status_code == 200
         new_token_pair = response.json()
+        assert set(new_token_pair) == {"access_token", "token_type"}
         assert new_token_pair["access_token"]
-        assert new_token_pair["refresh_token"] != old_token_pair["refresh_token"]
+        new_refresh_token = response.cookies.get(REFRESH_COOKIE_NAME)
+        assert new_refresh_token and new_refresh_token != old_refresh_token
 
-        reuse_response = client_with_user.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": old_token_pair["refresh_token"]},
-        )
+        client_with_user.cookies.clear()
+        client_with_user.cookies.set(REFRESH_COOKIE_NAME, old_refresh_token)
+        reuse_response = client_with_user.post(url=AUTH_REFRESH_URL)
         assert reuse_response.status_code == 401
+        assert "Max-Age=0" in reuse_response.headers["set-cookie"]
 
-        second_response = client_with_user.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": new_token_pair["refresh_token"]},
-        )
+        client_with_user.cookies.set(REFRESH_COOKIE_NAME, new_refresh_token)
+        second_response = client_with_user.post(url=AUTH_REFRESH_URL)
         assert second_response.status_code == 200
 
-    def test_logout(self, client_with_user, user, valid_password):
-        token_pair = _login(client_with_user, user.username, valid_password)
+    def test_refresh_without_cookie_is_rejected(self, client_with_user):
+        response = client_with_user.post(url=AUTH_REFRESH_URL)
 
-        logout_response = client_with_user.post(
-            url=AUTH_LOGOUT_URL,
-            json={"refresh_token": token_pair["refresh_token"]},
-        )
+        assert response.status_code == 401
+        assert "Max-Age=0" in response.headers["set-cookie"]
+
+    def test_refresh_cookie_path_includes_root_path(self):
+        request = Request({"type": "http", "root_path": "/api"})
+
+        assert _refresh_cookie_path(request) == "/api/auth"
+
+    def test_logout(self, client_with_user, user, valid_password):
+        _, refresh_token = _login(client_with_user, user.username, valid_password)
+
+        logout_response = client_with_user.post(url=AUTH_LOGOUT_URL)
 
         assert logout_response.status_code == 200
-        refresh_response = client_with_user.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": token_pair["refresh_token"]},
-        )
+        assert "Max-Age=0" in logout_response.headers["set-cookie"]
+        client_with_user.cookies.set(REFRESH_COOKIE_NAME, refresh_token)
+        refresh_response = client_with_user.post(url=AUTH_REFRESH_URL)
         assert refresh_response.status_code == 401
+
+    def test_logout_without_cookie_still_clears_cookie(self, client):
+        response = client.post(url=AUTH_LOGOUT_URL)
+
+        assert response.status_code == 200
+        assert "Max-Age=0" in response.headers["set-cookie"]
 
     def test_login_deactivated_user_rejected(
         self, client_with_deactivated_user, deactivated_user, valid_password
@@ -303,7 +334,7 @@ class TestFastAPIUsersSessionRevocation:
     def test_refresh_fails_after_user_changes_password(
         self, user_client, user, valid_password, valid_new_password
     ):
-        token_pair = _login(user_client, user.username, valid_password)
+        _login(user_client, user.username, valid_password)
 
         change_response = user_client.patch(
             url=CHANGE_PASSWORD_URL,
@@ -314,10 +345,7 @@ class TestFastAPIUsersSessionRevocation:
         )
         assert change_response.status_code == 200
 
-        refresh_response = user_client.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": token_pair["refresh_token"]},
-        )
+        refresh_response = user_client.post(url=AUTH_REFRESH_URL)
         assert refresh_response.status_code == 401
 
     def test_refresh_fails_after_admin_changes_password(
@@ -327,7 +355,7 @@ class TestFastAPIUsersSessionRevocation:
         valid_password,
         valid_new_password,
     ):
-        token_pair = _login(
+        _login(
             admin_client_with_activated_user,
             activated_user.username,
             valid_password,
@@ -339,16 +367,13 @@ class TestFastAPIUsersSessionRevocation:
         )
         assert change_response.status_code == 200
 
-        refresh_response = admin_client_with_activated_user.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": token_pair["refresh_token"]},
-        )
+        refresh_response = admin_client_with_activated_user.post(url=AUTH_REFRESH_URL)
         assert refresh_response.status_code == 401
 
     def test_refresh_fails_after_deactivation(
         self, admin_client_with_activated_user, activated_user, valid_password
     ):
-        token_pair = _login(
+        _login(
             admin_client_with_activated_user,
             activated_user.username,
             valid_password,
@@ -359,8 +384,5 @@ class TestFastAPIUsersSessionRevocation:
         )
         assert deactivate_response.status_code == 200
 
-        refresh_response = admin_client_with_activated_user.post(
-            url=AUTH_REFRESH_URL,
-            json={"refresh_token": token_pair["refresh_token"]},
-        )
+        refresh_response = admin_client_with_activated_user.post(url=AUTH_REFRESH_URL)
         assert refresh_response.status_code == 401

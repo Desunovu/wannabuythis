@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { forgetSession, rememberSession } from './api/client';
 import { PreferencesProvider } from './i18n';
 
 const wishlistUuid = '11111111-1111-1111-1111-111111111111';
@@ -10,18 +11,21 @@ const wishlistUuid = '11111111-1111-1111-1111-111111111111';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  forgetSession();
   sessionStorage.clear();
 });
 
-it('restores the session once and loads a private wishlist with the refreshed token', async () => {
-  sessionStorage.setItem('wbt-refresh', 'refresh-old');
+it('restores the session once from the cookie and loads a private wishlist with the refreshed token', async () => {
+  rememberSession();
   let refreshCalls = 0;
+  let refreshRequest: RequestInit | undefined;
   const wishlistAuthHeaders: Array<string | null> = [];
   const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     if (input === '/api/auth/refresh') {
       refreshCalls++;
-      return new Response(JSON.stringify({ access_token: 'access-new', refresh_token: 'refresh-new', token_type: 'bearer' }), { status: 200 });
+      refreshRequest = init;
+      return new Response(JSON.stringify({ access_token: 'access-new', token_type: 'bearer' }), { status: 200 });
     }
     if (input === '/api/users/me') {
       return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
@@ -57,15 +61,18 @@ it('restores the session once and loads a private wishlist with the refreshed to
 
   await expect(screen.findByRole('heading', { name: 'Secret list' })).resolves.toBeInTheDocument();
   expect(refreshCalls).toBe(1);
+  expect(refreshRequest).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+  expect(refreshRequest?.body).toBeUndefined();
   expect(wishlistAuthHeaders).toEqual(['Bearer access-new']);
-  expect(sessionStorage.getItem('wbt-refresh')).toBe('refresh-new');
+  expect(sessionStorage.getItem('wbt-refresh')).toBeNull();
+  expect(localStorage.getItem('wbt-refresh')).toBeNull();
 });
 
 it('does not offer deactivation for administrator accounts', async () => {
-  sessionStorage.setItem('wbt-refresh', 'refresh-old');
+  rememberSession();
   const fetchMock = vi.fn(async (input: string) => {
     if (input === '/api/auth/refresh') {
-      return new Response(JSON.stringify({ access_token: 'access-admin', refresh_token: 'refresh-admin', token_type: 'bearer' }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: 'access-admin', token_type: 'bearer' }), { status: 200 });
     }
     if (input === '/api/users/me') {
       return new Response(JSON.stringify({ username: 'root', email: 'root@example.com', is_active: true, is_superuser: true }), { status: 200 });

@@ -1,9 +1,8 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
-class TokenPairResponse(BaseModel):
+class AccessTokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
     token_type: str
 
 
@@ -27,10 +26,6 @@ class AdminUserResponse(BaseModel):
 class ResendActivationCodeRequest(BaseModel):
     username: str
     password: str
-
-
-class RefreshTokenRequest(BaseModel):
-    refresh_token: str = Field(min_length=1)
 
 
 class ActivateUserWithCodeRequest(BaseModel):
