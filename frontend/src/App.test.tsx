@@ -232,3 +232,61 @@ it('resets pagination and reloads when another user is explored', async () => {
   expect(requestedPaths).toContain('/api/wishlists/user/bob?limit=20&offset=0');
   expect(requestedPaths).not.toContain('/api/wishlists/user/bob?limit=20&offset=20');
 });
+
+it('resets pagination when the active wishlist tab is clicked and ignores repeated clicks on its first page', async () => {
+  rememberSession();
+  const makeWishlist = (uuid: string, name: string) => ({
+    uuid,
+    owner_username: 'alice',
+    name,
+    items: [],
+    is_archived: false,
+    is_public: false,
+    created_at: '2026-01-01T00:00:00Z',
+  });
+  const firstPage = Array.from({ length: 20 }, (_, index) =>
+    makeWishlist(`00000000-0000-0000-0000-${String(index).padStart(12, '0')}`, `List ${index}`),
+  );
+  const requestedPaths: string[] = [];
+  const fetchMock = vi.fn(async (input: string) => {
+    requestedPaths.push(input);
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Response(JSON.stringify(firstPage), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=20') {
+      return new Response(JSON.stringify([makeWishlist('00000000-0000-0000-0000-000000000020', 'Page two list')]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('List 0')).resolves.toBeInTheDocument();
+  const firstPageRequests = () => requestedPaths.filter((path) => path === '/api/wishlists/?limit=20&offset=0').length;
+  expect(firstPageRequests()).toBe(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await expect(screen.findByText('Page two list')).resolves.toBeInTheDocument();
+  expect(screen.getByText('Page 2')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'My wishlists' }));
+  await expect(screen.findByText('List 0')).resolves.toBeInTheDocument();
+  expect(screen.getByText('Page 1')).toBeInTheDocument();
+  expect(firstPageRequests()).toBe(2);
+
+  fireEvent.click(screen.getByRole('button', { name: 'My wishlists' }));
+  expect(firstPageRequests()).toBe(2);
+});

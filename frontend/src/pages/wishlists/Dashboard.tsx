@@ -48,6 +48,14 @@ export function Dashboard() {
     };
   }, [archived, offset]);
 
+  const selectTab = (nextArchived: boolean) => {
+    if (nextArchived === archived && offset === 0) return;
+    setLoading(true);
+    setError('');
+    setOffset(0);
+    setArchived(nextArchived);
+  };
+
   const create = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -88,24 +96,14 @@ export function Dashboard() {
           <button
             className={!archived ? 'active' : ''}
             aria-pressed={!archived}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setOffset(0);
-              setArchived(false);
-            }}
+            onClick={() => selectTab(false)}
           >
             {t.wishlists}
           </button>
           <button
             className={archived ? 'active' : ''}
             aria-pressed={archived}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setOffset(0);
-              setArchived(true);
-            }}
+            onClick={() => selectTab(true)}
           >
             {t.archived}
           </button>
@@ -145,6 +143,7 @@ export function Dashboard() {
             disabled={offset === 0}
             onClick={() => {
               setLoading(true);
+              setError('');
               setOffset((value) => Math.max(0, value - 20));
             }}
           >
@@ -158,6 +157,7 @@ export function Dashboard() {
             disabled={lists.length < 20}
             onClick={() => {
               setLoading(true);
+              setError('');
               setOffset((value) => value + 20);
             }}
           >
