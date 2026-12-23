@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  forgetSession,
-  refreshSession,
-  request,
-  setAccessToken,
-  setUnauthorizedHandler,
-  type User,
-} from '../api/client';
+import { forgetSession, refreshSession, setAccessToken, setUnauthorizedHandler } from '../api/client';
+import { getMe } from '../api/endpoints';
 import { SessionContext, type Session, type SessionContextValue } from './session-context';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -19,7 +13,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const refreshUser = useCallback(async () => {
     if (!session) return;
-    const user = await request<User>('/users/me');
+    const user = await getMe();
     setSessionState((current) => (current ? { ...current, user } : current));
   }, [session]);
 
@@ -30,7 +24,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         const outcome = await refreshSession();
         if (!active || outcome.status !== 'refreshed') return;
-        const user = await request<User>('/users/me');
+        const user = await getMe();
         if (active) setSessionState({ user, accessToken: outcome.tokens.access_token });
       } catch {
         /* keep the session cookie so a transient failure can retry */

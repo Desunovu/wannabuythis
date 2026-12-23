@@ -1,11 +1,5 @@
 import type { components } from './schema';
-export type User = components['schemas']['UserResponse'];
-export type AdminUser = components['schemas']['AdminUserResponse'];
-export type Wishlist = components['schemas']['WishlistResponse'];
-export type WishlistItem = components['schemas']['WishlistItemResponse'];
 export type AccessToken = components['schemas']['AccessTokenResponse'];
-export type Unit = components['schemas']['MeasurementUnit'];
-export type Priority = components['schemas']['Priority'];
 let accessToken: string | null = null;
 let onUnauthorized: (() => void) | undefined;
 export type RefreshOutcome =
@@ -75,14 +69,6 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!response.ok) throw new ApiError(response.status, body?.detail ?? body);
   return body as T;
 }
-export const json = (body: unknown): string => JSON.stringify(body);
-export const form = (body: Record<string, string>): URLSearchParams => new URLSearchParams(body);
-
-export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  if (!result.response.ok) throw new ApiError(result.response.status, result.error);
-  return result.data as T;
-}
-
 export function errorMessage(error: unknown, language?: 'en' | 'ru'): string {
   const lang = language ?? (document.documentElement.lang === 'ru' ? 'ru' : 'en');
   if (error instanceof ApiError) {

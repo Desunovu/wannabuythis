@@ -1,15 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  errorMessage,
-  form,
-  json,
-  rememberSession,
-  request,
-  setAccessToken,
-  type AccessToken,
-  type User,
-} from '../../api/client';
+import { errorMessage, rememberSession, setAccessToken } from '../../api/client';
+import { activate, getMe, login, resendActivation } from '../../api/endpoints';
 import { Field, Notice } from '../../components/ui';
 import { usePending } from '../../hooks/usePending';
 import { useSession } from '../../app/useSession';
@@ -34,14 +26,11 @@ export function ActivationPage() {
     void run('submit', async () => {
       setError('');
       try {
-        await request('/auth/activate', { method: 'POST', body: json({ username, code }) });
-        const pair = await request<AccessToken>('/auth/login', {
-          method: 'POST',
-          body: form({ username, password, grant_type: 'password' }),
-        });
+        await activate({ username, code });
+        const pair = await login({ username, password });
         setAccessToken(pair.access_token);
         rememberSession();
-        const user = await request<User>('/users/me');
+        const user = await getMe();
         setSession({ user, accessToken: pair.access_token });
         navigate('/');
       } catch (e) {
@@ -58,7 +47,7 @@ export function ActivationPage() {
     void run('resend', async () => {
       setError('');
       try {
-        await request('/auth/resend-activation', { method: 'POST', body: json({ username, password }) });
+        await resendActivation({ username, password });
         setNotice(t.resendSuccess);
       } catch (e) {
         setError(errorMessage(e));

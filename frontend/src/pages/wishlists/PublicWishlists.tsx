@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { errorMessage, request, type Wishlist } from '../../api/client';
+import { errorMessage } from '../../api/client';
+import { getUserWishlists, type Wishlist } from '../../api/endpoints';
 import { EmptyState, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePreferences } from '../../usePreferences';
 import { WishlistCard } from './WishlistCard';
-
-const toPath = (username: string, offset = 0) =>
-  `/wishlists/user/${encodeURIComponent(username)}?limit=20&offset=${offset}`;
 
 export function PublicWishlists() {
   const { username = '' } = useParams();
@@ -23,7 +21,7 @@ function PublicWishlistsForUser({ username }: { username: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void request<Wishlist[]>(toPath(username, offset), { signal: controller.signal })
+    void getUserWishlists(username, { offset }, { signal: controller.signal })
       .then((data) => {
         setLists(data);
         setError('');

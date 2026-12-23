@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { request } from '../api/client';
+import { logout } from '../api/endpoints';
 import { usePreferences } from '../usePreferences';
 import { useSession } from './useSession';
 
@@ -10,7 +10,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const signOut = async () => {
     try {
-      await request('/auth/logout', { method: 'POST' });
+      await logout();
     } catch {
       /* local sign-out still completes */
     }

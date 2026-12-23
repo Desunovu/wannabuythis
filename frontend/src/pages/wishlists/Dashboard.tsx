@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { errorMessage, json, request, type Wishlist } from '../../api/client';
+import { errorMessage } from '../../api/client';
+import { createWishlist, listWishlists, type Wishlist } from '../../api/endpoints';
 import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePending } from '../../hooks/usePending';
 import { useSession } from '../../app/useSession';
@@ -22,7 +23,7 @@ export function Dashboard() {
     setLoading(true);
     setError('');
     try {
-      setLists(await request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=20&offset=${offset}`));
+      setLists(await listWishlists({ archived, offset }));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -32,7 +33,7 @@ export function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=20&offset=${offset}`)
+    listWishlists({ archived, offset })
       .then((data) => {
         if (active) setLists(data);
       })
@@ -55,10 +56,7 @@ export function Dashboard() {
     void run('create', async () => {
       setError('');
       try {
-        await request('/wishlists/create', {
-          method: 'POST',
-          body: json({ wishlist_name: wishlistName, is_public: isPublic }),
-        });
+        await createWishlist({ wishlist_name: wishlistName, is_public: isPublic });
         setShowCreate(false);
         await load();
       } catch (e) {

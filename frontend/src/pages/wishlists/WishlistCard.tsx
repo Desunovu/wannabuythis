@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { errorMessage, json, request, type Wishlist } from '../../api/client';
+import { errorMessage } from '../../api/client';
+import { archiveWishlist, setWishlistVisibility, unarchiveWishlist, type Wishlist } from '../../api/endpoints';
 import { usePending } from '../../hooks/usePending';
 import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
@@ -11,11 +12,11 @@ export function WishlistCard({ list, index, onChange }: { list: Wishlist; index:
   const [pending, run] = usePending();
   const [err, setErr] = useState('');
   const owner = session?.user.username === list.owner_username;
-  const action = (key: string, path: string, method = 'POST', body?: unknown) =>
+  const action = (key: string, operation: () => Promise<void>) =>
     run(key, async () => {
       setErr('');
       try {
-        await request(path, { method, ...(body ? { body: json(body) } : {}) });
+        await operation();
         onChange();
       } catch (e) {
         setErr(errorMessage(e));
@@ -34,7 +35,9 @@ export function WishlistCard({ list, index, onChange }: { list: Wishlist; index:
               disabled={pending !== null}
               title={list.is_archived ? t.unarchive : t.archive}
               onClick={() =>
-                void action('archive', `/wishlists/${list.is_archived ? 'unarchive' : 'archive'}/${list.uuid}`)
+                void action('archive', () =>
+                  list.is_archived ? unarchiveWishlist(list.uuid) : archiveWishlist(list.uuid),
+                )
               }
             >
               {list.is_archived ? '↶' : '⌑'}
@@ -57,9 +60,7 @@ export function WishlistCard({ list, index, onChange }: { list: Wishlist; index:
             className="privacy-button"
             disabled={pending !== null}
             onClick={() =>
-              void action('visibility', `/wishlists/set-visibility/${list.uuid}`, 'POST', {
-                is_public: !list.is_public,
-              })
+              void action('visibility', () => setWishlistVisibility(list.uuid, { is_public: !list.is_public }))
             }
           >
             {pending === 'visibility' ? t.loading : list.is_public ? t.makePrivate : t.makePublic}

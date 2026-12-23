@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { User } from '../api/client';
+import type { User } from '../api/endpoints';
 
 export type Session = { user: User; accessToken: string };
 export type SessionContextValue = {

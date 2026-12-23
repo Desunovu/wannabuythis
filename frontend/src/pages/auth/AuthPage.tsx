@@ -1,14 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  errorMessage,
-  form,
-  rememberSession,
-  request,
-  setAccessToken,
-  type AccessToken,
-  type User,
-} from '../../api/client';
+import { errorMessage, rememberSession, setAccessToken } from '../../api/client';
+import { getMe, login, register } from '../../api/endpoints';
 import { Field, Notice } from '../../components/ui';
 import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
@@ -35,20 +28,14 @@ export function AuthPage() {
     const password = String(data.get('password') || '');
     try {
       if (mode === 'register') {
-        await request('/auth/register', {
-          method: 'POST',
-          body: form({ username, email: String(data.get('email') || ''), password }),
-        });
+        await register({ username, email: String(data.get('email') || ''), password });
         setInfo(t.activationSent);
         navigate(`/activate?username=${encodeURIComponent(username)}`);
       } else {
-        const pair = await request<AccessToken>('/auth/login', {
-          method: 'POST',
-          body: form({ username, password, grant_type: 'password' }),
-        });
+        const pair = await login({ username, password });
         setAccessToken(pair.access_token);
         rememberSession();
-        const user = await request<User>('/users/me');
+        const user = await getMe();
         setSession({ user, accessToken: pair.access_token });
         navigate('/');
       }

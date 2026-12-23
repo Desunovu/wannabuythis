@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
-import { errorMessage, json, request, type AdminUser } from '../../api/client';
+import { errorMessage } from '../../api/client';
+import {
+  activateUser,
+  changeUserEmail,
+  changeUserPassword,
+  deactivateUser,
+  listUsers,
+  type AdminUser,
+} from '../../api/endpoints';
 import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePreferences } from '../../usePreferences';
 
 const USERS_PAGE_SIZE = 20;
-const usersPath = (offset = 0) => `/admin/users?limit=${USERS_PAGE_SIZE}&offset=${offset}`;
 
 export function AdminPage() {
   const { t, number } = usePreferences();
@@ -18,7 +25,7 @@ export function AdminPage() {
 
   useEffect(() => {
     let active = true;
-    request<AdminUser[]>(usersPath(offset))
+    listUsers({ offset })
       .then((data) => {
         if (active) setUsers(data);
       })
@@ -33,17 +40,13 @@ export function AdminPage() {
     };
   }, [offset]);
 
-  const act = async (username: string, action: 'activate' | 'deactivate' | 'email' | 'password', body?: unknown) => {
-    if (action === 'deactivate' && !window.confirm(t.deactivateConfirm)) return;
+  const act = async (username: string, operation: () => Promise<void>) => {
     setBusyUser(username);
     setError('');
     setNotice('');
     try {
-      await request(`/admin/users/${encodeURIComponent(username)}/${action}`, {
-        method: 'PATCH',
-        ...(body ? { body: json(body) } : {}),
-      });
-      setUsers(await request<AdminUser[]>(usersPath(offset)));
+      await operation();
+      setUsers(await listUsers({ offset }));
       setEditing(null);
       setNotice(t.success);
     } catch (e) {
@@ -79,7 +82,9 @@ export function AdminPage() {
                     <button
                       className="small-button"
                       disabled={busyUser === username}
-                      onClick={() => void act(username, 'deactivate')}
+                      onClick={() => {
+                        if (window.confirm(t.deactivateConfirm)) void act(username, () => deactivateUser(username));
+                      }}
                     >
                       {t.deactivateUser}
                     </button>
@@ -88,7 +93,7 @@ export function AdminPage() {
                   <button
                     className="small-button"
                     disabled={busyUser === username}
-                    onClick={() => void act(username, 'activate')}
+                    onClick={() => void act(username, () => activateUser(username))}
                   >
                     {t.activateUser}
                   </button>
@@ -115,11 +120,11 @@ export function AdminPage() {
                     event.preventDefault();
                     const data = new FormData(event.currentTarget);
                     const value = String(data.get('value') ?? '');
-                    void act(
-                      username,
-                      editing.field,
-                      editing.field === 'email' ? { new_email: value } : { new_password: value },
-                    );
+                    if (editing.field === 'email') {
+                      void act(username, () => changeUserEmail(username, { new_email: value }));
+                    } else {
+                      void act(username, () => changeUserPassword(username, { new_password: value }));
+                    }
                   }}
                 >
                   <Field

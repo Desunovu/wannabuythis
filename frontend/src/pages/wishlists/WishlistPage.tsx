@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { errorMessage, json, request, type Wishlist, type WishlistItem } from '../../api/client';
+import { errorMessage } from '../../api/client';
+import {
+  addWishlistItem,
+  changeWishlistName,
+  getWishlist,
+  markWishlistItemAsNotPurchased,
+  markWishlistItemAsPurchased,
+  removeWishlistItem,
+  type Priority,
+  type Unit,
+  type Wishlist,
+  type WishlistItem,
+} from '../../api/endpoints';
 import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePending } from '../../hooks/usePending';
 import { useSession } from '../../app/useSession';
@@ -24,7 +36,7 @@ export function WishlistPage() {
 
   const load = useCallback(async () => {
     try {
-      setLoadedList(await request<Wishlist>(`/wishlists/${uuid}`));
+      setLoadedList(await getWishlist(uuid));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -33,7 +45,7 @@ export function WishlistPage() {
   useEffect(() => {
     if (loading || sharedWishlist) return;
     let active = true;
-    request<Wishlist>(`/wishlists/${uuid}`)
+    getWishlist(uuid)
       .then((data) => {
         if (active) {
           setLoadedList(data);
@@ -52,11 +64,11 @@ export function WishlistPage() {
   }, [uuid, sharedWishlist, loading, session?.user.username]);
 
   const [pending, run] = usePending();
-  const action = (key: string, path: string, body?: unknown) =>
+  const action = (key: string, operation: () => Promise<void>) =>
     run(key, async () => {
       setError('');
       try {
-        await request(path, { method: 'POST', ...(body ? { body: json(body) } : {}) });
+        await operation();
         await load();
       } catch (e) {
         setError(errorMessage(e));
@@ -68,15 +80,12 @@ export function WishlistPage() {
     const data = new FormData(event.currentTarget);
     const name = String(data.get('name'));
     const quantity = Number(data.get('quantity'));
-    const measurementUnit = String(data.get('unit'));
-    const priority = Number(data.get('priority'));
+    const measurementUnit = String(data.get('unit')) as Unit;
+    const priority = Number(data.get('priority')) as Priority;
     void run('add', async () => {
       setError('');
       try {
-        await request(`/wishlists/add-item/${uuid}`, {
-          method: 'POST',
-          body: json({ name, quantity, measurement_unit: measurementUnit, priority }),
-        });
+        await addWishlistItem(uuid, { name, quantity, measurement_unit: measurementUnit, priority });
         setAddOpen(false);
         await load();
       } catch (e) {
@@ -92,10 +101,7 @@ export function WishlistPage() {
     void run('rename', async () => {
       setError('');
       try {
-        await request(`/wishlists/change-name/${uuid}`, {
-          method: 'POST',
-          body: json({ new_name: newName }),
-        });
+        await changeWishlistName(uuid, { new_name: newName });
         setRenameOpen(false);
         await load();
       } catch (e) {
@@ -106,7 +112,7 @@ export function WishlistPage() {
 
   const removeItem = (item: WishlistItem) => {
     if (!window.confirm(t.removeConfirm)) return;
-    void action(`remove:${item.uuid}`, `/wishlists/remove-item/${uuid}`, { item_uuid: item.uuid });
+    void action(`remove:${item.uuid}`, () => removeWishlistItem(uuid, { item_uuid: item.uuid }));
   };
 
   if (isLoading) return <Loading />;
@@ -188,10 +194,10 @@ export function WishlistPage() {
               owner={isOwner}
               busy={pending !== null}
               onPurchased={() =>
-                void action(
-                  `purchase:${item.uuid}`,
-                  `/wishlists/mark-item-as-${item.is_purchased ? 'not-purchased' : 'purchased'}/${uuid}`,
-                  { item_uuid: item.uuid },
+                void action(`purchase:${item.uuid}`, () =>
+                  item.is_purchased
+                    ? markWishlistItemAsNotPurchased(uuid, { item_uuid: item.uuid })
+                    : markWishlistItemAsPurchased(uuid, { item_uuid: item.uuid }),
                 )
               }
               onRemove={() => removeItem(item)}

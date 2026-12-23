@@ -1,4 +1,4 @@
-import type { WishlistItem } from '../../api/client';
+import type { WishlistItem } from '../../api/endpoints';
 import { usePreferences } from '../../usePreferences';
 
 export function ItemRow({
