@@ -102,3 +102,44 @@ it('does not offer deactivation for administrator accounts', async () => {
   expect(within(adminRow!).queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
   expect(within(userRow!).getByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
 });
+
+it('redirects a guest from a protected page to sign in', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/profile']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Sign in' })).resolves.toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('denies the admin page to an authenticated non-admin without loading admin data', async () => {
+  rememberSession();
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access-user', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/admin']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('You do not have access to this page.');
+  expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/admin/'))).toBe(false);
+});
