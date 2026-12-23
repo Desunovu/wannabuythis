@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { errorMessage, json, request, type Wishlist, type WishlistItem } from '../../api/client';
+import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
+import { usePending } from '../../hooks/usePending';
+import { useSession } from '../../app/useSession';
+import { usePreferences } from '../../usePreferences';
+import { ItemRow } from './ItemRow';
+
+export function WishlistPage() {
+  const { uuid = '' } = useParams();
+  const { t, date, number } = usePreferences();
+  const { session, loading } = useSession();
+  const location = useLocation();
+  const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist;
+  const sharedWishlist = !session && routeWishlist?.uuid === uuid ? routeWishlist : null;
+  const [loadedList, setLoadedList] = useState<Wishlist | null>(null);
+  const [loadedUuid, setLoadedUuid] = useState('');
+  const [error, setError] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const list = sharedWishlist ?? (loadedList?.uuid === uuid ? loadedList : null);
+  const isLoading = loading || (!sharedWishlist && loadedUuid !== uuid);
+
+  const load = useCallback(async () => {
+    try {
+      setLoadedList(await request<Wishlist>(`/wishlists/${uuid}`));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [uuid]);
+
+  useEffect(() => {
+    if (loading || sharedWishlist) return;
+    let active = true;
+    request<Wishlist>(`/wishlists/${uuid}`)
+      .then((data) => {
+        if (active) {
+          setLoadedList(data);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (active) setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (active) setLoadedUuid(uuid);
+      });
+    return () => {
+      active = false;
+    };
+  }, [uuid, sharedWishlist, loading, session?.user.username]);
+
+  const [pending, run] = usePending();
+  const action = (key: string, path: string, body?: unknown) =>
+    run(key, async () => {
+      setError('');
+      try {
+        await request(path, { method: 'POST', ...(body ? { body: json(body) } : {}) });
+        await load();
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    });
+
+  const addItem = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const name = String(data.get('name'));
+    const quantity = Number(data.get('quantity'));
+    const measurementUnit = String(data.get('unit'));
+    const priority = Number(data.get('priority'));
+    void run('add', async () => {
+      setError('');
+      try {
+        await request(`/wishlists/add-item/${uuid}`, {
+          method: 'POST',
+          body: json({ name, quantity, measurement_unit: measurementUnit, priority }),
+        });
+        setAddOpen(false);
+        await load();
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    });
+  };
+
+  const renameList = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const newName = String(data.get('name'));
+    void run('rename', async () => {
+      setError('');
+      try {
+        await request(`/wishlists/change-name/${uuid}`, {
+          method: 'POST',
+          body: json({ new_name: newName }),
+        });
+        setRenameOpen(false);
+        await load();
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    });
+  };
+
+  const removeItem = (item: WishlistItem) => {
+    if (!window.confirm(t.removeConfirm)) return;
+    void action(`remove:${item.uuid}`, `/wishlists/remove-item/${uuid}`, { item_uuid: item.uuid });
+  };
+
+  if (isLoading) return <Loading />;
+  if (!list) {
+    return (
+      <div className="narrow-page">
+        <Notice>{error || t.notFound}</Notice>
+        <Link className="button secondary" to="/">
+          {t.back}
+        </Link>
+      </div>
+    );
+  }
+  const isOwner = session?.user.username === list.owner_username;
+
+  return (
+    <section className="detail-page">
+      <Link className="back-link" to="/">
+        ← {t.back}
+      </Link>
+      <PageTitle
+        eyebrow={`${list.owner_username} · ${date(list.created_at)}`}
+        title={list.name}
+        action={
+          isOwner ? (
+            <div className="detail-actions">
+              <button className="button secondary" onClick={() => setRenameOpen((v) => !v)}>
+                {t.rename}
+              </button>
+              <button className="button primary" onClick={() => setAddOpen((v) => !v)}>
+                {addOpen ? t.cancel : `＋ ${t.addItem}`}
+              </button>
+            </div>
+          ) : (
+            <span className="tag large">{t.shared}</span>
+          )
+        }
+      />
+      {error && <Notice>{error}</Notice>}
+      {renameOpen && (
+        <form className="inline-form" onSubmit={(e) => void renameList(e)}>
+          <Field label={t.wishlistName} name="name" defaultValue={list.name} required maxLength={255} />
+          <button className="button primary" disabled={pending !== null}>
+            {pending === 'rename' ? t.loading : t.save}
+          </button>
+        </form>
+      )}
+      {addOpen && (
+        <form className="inline-form add-form" onSubmit={(e) => void addItem(e)}>
+          <Field label={t.itemName} name="name" required maxLength={255} />
+          <Field label={t.quantity} name="quantity" type="number" min="1" max="1000" defaultValue="1" required />
+          <label className="field">
+            <span>{t.unit}</span>
+            <select name="unit">
+              <option value="piece">{t.piece}</option>
+              <option value="meter">{t.meter}</option>
+              <option value="kg.">{t.kg}</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>{t.priority}</span>
+            <select name="priority" defaultValue="2">
+              <option value="1">{t.priorityNames[0]}</option>
+              <option value="2">{t.priorityNames[1]}</option>
+              <option value="3">{t.priorityNames[2]}</option>
+            </select>
+          </label>
+          <button className="button primary" disabled={pending !== null}>
+            {pending === 'add' ? t.loading : t.addItem}
+          </button>
+        </form>
+      )}
+      <div className="items-panel">
+        {list.items.length ? (
+          list.items.map((item) => (
+            <ItemRow
+              key={item.uuid}
+              item={item}
+              owner={isOwner}
+              busy={pending !== null}
+              onPurchased={() =>
+                void action(
+                  `purchase:${item.uuid}`,
+                  `/wishlists/mark-item-as-${item.is_purchased ? 'not-purchased' : 'purchased'}/${uuid}`,
+                  { item_uuid: item.uuid },
+                )
+              }
+              onRemove={() => removeItem(item)}
+            />
+          ))
+        ) : (
+          <EmptyState title={t.empty} onCreate={isOwner ? () => setAddOpen(true) : undefined} />
+        )}
+      </div>
+      <div className="detail-meta">
+        <span>
+          {number(list.items.length)} {t.itemCount}
+        </span>
+        <span>{list.is_public ? t.public : t.private}</span>
+      </div>
+    </section>
+  );
+}

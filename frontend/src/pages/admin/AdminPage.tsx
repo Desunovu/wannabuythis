@@ -1,0 +1,175 @@
+import { useEffect, useState } from 'react';
+import { errorMessage, json, request, type AdminUser } from '../../api/client';
+import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
+import { usePreferences } from '../../usePreferences';
+
+const USERS_PAGE_SIZE = 20;
+const usersPath = (offset = 0) => `/admin/users?limit=${USERS_PAGE_SIZE}&offset=${offset}`;
+
+export function AdminPage() {
+  const { t, number } = usePreferences();
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busyUser, setBusyUser] = useState('');
+  const [editing, setEditing] = useState<{ username: string; field: 'email' | 'password' } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    request<AdminUser[]>(usersPath(offset))
+      .then((data) => {
+        if (active) setUsers(data);
+      })
+      .catch((e) => {
+        if (active) setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [offset]);
+
+  const act = async (username: string, action: 'activate' | 'deactivate' | 'email' | 'password', body?: unknown) => {
+    if (action === 'deactivate' && !window.confirm(t.deactivateConfirm)) return;
+    setBusyUser(username);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/users/${encodeURIComponent(username)}/${action}`, {
+        method: 'PATCH',
+        ...(body ? { body: json(body) } : {}),
+      });
+      setUsers(await request<AdminUser[]>(usersPath(offset)));
+      setEditing(null);
+      setNotice(t.success);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusyUser('');
+    }
+  };
+
+  return (
+    <section className="admin-page">
+      <PageTitle eyebrow={t.admin} title={t.users} />
+      {error && <Notice>{error}</Notice>}
+      {notice && <Notice kind="success">{notice}</Notice>}
+      {loading ? (
+        <Loading />
+      ) : users.length ? (
+        <div className="users-table">
+          <div className="table-head">
+            <span>{t.username}</span>
+            <span>{t.status}</span>
+            <span>{t.adminActions}</span>
+          </div>
+          {users.map(({ username, is_active, is_superuser }) => (
+            <div className="user-row" key={username}>
+              <strong>{username}</strong>
+              <span className={is_active ? 'status-on' : 'status-off'}>
+                {is_active ? t.accountActive : t.accountInactive}
+              </span>
+              <div className="user-actions">
+                {is_active ? (
+                  !is_superuser && (
+                    <button
+                      className="small-button"
+                      disabled={busyUser === username}
+                      onClick={() => void act(username, 'deactivate')}
+                    >
+                      {t.deactivateUser}
+                    </button>
+                  )
+                ) : (
+                  <button
+                    className="small-button"
+                    disabled={busyUser === username}
+                    onClick={() => void act(username, 'activate')}
+                  >
+                    {t.activateUser}
+                  </button>
+                )}
+                <button
+                  className="small-button"
+                  disabled={busyUser === username}
+                  onClick={() => setEditing({ username, field: 'email' })}
+                >
+                  {t.changeEmail}
+                </button>
+                <button
+                  className="small-button"
+                  disabled={busyUser === username}
+                  onClick={() => setEditing({ username, field: 'password' })}
+                >
+                  {t.adminPassword}
+                </button>
+              </div>
+              {editing?.username === username && (
+                <form
+                  className="admin-edit-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const data = new FormData(event.currentTarget);
+                    const value = String(data.get('value') ?? '');
+                    void act(
+                      username,
+                      editing.field,
+                      editing.field === 'email' ? { new_email: value } : { new_password: value },
+                    );
+                  }}
+                >
+                  <Field
+                    label={editing.field === 'email' ? t.newEmail : t.newPassword}
+                    name="value"
+                    type={editing.field === 'email' ? 'email' : 'password'}
+                    required
+                    autoComplete="off"
+                  />
+                  <button className="button primary" disabled={busyUser === username}>
+                    {t.save}
+                  </button>
+                  <button className="button secondary" type="button" onClick={() => setEditing(null)}>
+                    {t.cancel}
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState title={t.noUsers} />
+      )}
+      {!loading && (offset > 0 || users.length === USERS_PAGE_SIZE) && (
+        <nav className="pagination" aria-label={t.pagination}>
+          <button
+            className="button secondary"
+            disabled={offset === 0}
+            onClick={() => {
+              setLoading(true);
+              setOffset((value) => Math.max(0, value - USERS_PAGE_SIZE));
+            }}
+          >
+            {t.previous}
+          </button>
+          <span>
+            {t.page} {number(offset / USERS_PAGE_SIZE + 1)}
+          </span>
+          <button
+            className="button secondary"
+            disabled={users.length < USERS_PAGE_SIZE}
+            onClick={() => {
+              setLoading(true);
+              setOffset((value) => value + USERS_PAGE_SIZE);
+            }}
+          >
+            {t.next}
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}

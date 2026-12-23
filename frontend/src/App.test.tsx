@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { forgetSession, rememberSession } from './api/client';
@@ -142,4 +142,93 @@ it('denies the admin page to an authenticated non-admin without loading admin da
 
   await expect(screen.findByRole('alert')).resolves.toHaveTextContent('You do not have access to this page.');
   expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/admin/'))).toBe(false);
+});
+
+it('reads the auth mode and activation username from the router location', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/auth?mode=register']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Create account' })).resolves.toBeInTheDocument();
+  cleanup();
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/activate?username=alice']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Activate account' })).resolves.toBeInTheDocument();
+  expect(screen.getAllByLabelText('Username')[0]).toHaveValue('alice');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('resets pagination and reloads when another user is explored', async () => {
+  const makeWishlist = (uuid: string, ownerUsername: string, name: string) => ({
+    uuid,
+    owner_username: ownerUsername,
+    name,
+    items: [],
+    is_archived: false,
+    is_public: true,
+    created_at: '2026-01-01T00:00:00Z',
+  });
+  const aliceLists = Array.from({ length: 20 }, (_, index) =>
+    makeWishlist(`00000000-0000-0000-0000-${String(index).padStart(12, '0')}`, 'alice', `Alice list ${index}`),
+  );
+  const requestedPaths: string[] = [];
+  const fetchMock = vi.fn(async (input: string) => {
+    requestedPaths.push(input);
+    if (input === '/api/wishlists/user/alice?limit=20&offset=0') {
+      return new Response(JSON.stringify(aliceLists), { status: 200 });
+    }
+    if (input === '/api/wishlists/user/alice?limit=20&offset=20') {
+      return new Response(
+        JSON.stringify([makeWishlist('00000000-0000-0000-0000-000000000020', 'alice', 'Alice page two')]),
+        { status: 200 },
+      );
+    }
+    if (input === '/api/wishlists/user/bob?limit=20&offset=0') {
+      return new Response(
+        JSON.stringify([makeWishlist('00000000-0000-0000-0000-000000000021', 'bob', 'Bob list')]),
+        { status: 200 },
+      );
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  function GoToBob() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate('/explore/bob')}>Go to Bob</button>;
+  }
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/explore/alice']}>
+        <App />
+        <GoToBob />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Alice list 0')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await expect(screen.findByText('Alice page two')).resolves.toBeInTheDocument();
+  expect(screen.getByText('Page 2')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Bob' }));
+  await expect(screen.findByText('Bob list')).resolves.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'bob' })).toBeInTheDocument();
+  expect(requestedPaths).toContain('/api/wishlists/user/bob?limit=20&offset=0');
+  expect(requestedPaths).not.toContain('/api/wishlists/user/bob?limit=20&offset=20');
 });
