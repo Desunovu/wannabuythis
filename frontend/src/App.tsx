@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { errorMessage, form, forgetSession, json, refreshSession, rememberSession, request, setAccessToken, setUnauthorizedHandler, type AccessToken, type AdminUser, type User, type Wishlist, type WishlistItem } from './api/client';
 import { usePreferences } from './usePreferences';
@@ -11,6 +11,17 @@ function useSession() { const context = useContext(SessionContext); if (!context
 const toPath = (username: string, offset = 0) => `/wishlists/user/${encodeURIComponent(username)}?limit=20&offset=${offset}`;
 const USERS_PAGE_SIZE = 20;
 const usersPath = (offset = 0) => `/admin/users?limit=${USERS_PAGE_SIZE}&offset=${offset}`;
+
+function usePending() {
+  const [pending, setPending] = useState<string | null>(null);
+  const locked = useRef(false);
+  const run = async (key: string, task: () => Promise<void>) => {
+    if (locked.current) return;
+    locked.current = true; setPending(key);
+    try { await task(); } finally { locked.current = false; setPending(null); }
+  };
+  return [pending, run] as const;
+}
 
 export function App() {
   const [session, setSessionState] = useState<Session | null>(null);
@@ -120,24 +131,40 @@ function AuthPage() {
 }
 
 function ActivationPage() {
-  const { t } = usePreferences(); const navigate = useNavigate(); const { setSession } = useSession(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
+  const { t } = usePreferences(); const navigate = useNavigate(); const { setSession } = useSession(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [pending, run] = usePending();
   const initialUser = new URLSearchParams(location.search).get('username') || '';
-  const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setBusy(true); setError(''); const data = new FormData(event.currentTarget); const username = String(data.get('username')); const code = String(data.get('code'));
-    try { await request('/auth/activate', { method: 'POST', body: json({ username, code }) }); const pair = await request<AccessToken>('/auth/login', { method: 'POST', body: form({ username, password: String(data.get('password')), grant_type: 'password' }) }); setAccessToken(pair.access_token); rememberSession(); const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const username = String(data.get('username')); const password = String(data.get('password')); const code = String(data.get('code'));
+    void run('submit', async () => {
+      setError('');
+      try { await request('/auth/activate', { method: 'POST', body: json({ username, code }) }); const pair = await request<AccessToken>('/auth/login', { method: 'POST', body: form({ username, password, grant_type: 'password' }) }); setAccessToken(pair.access_token); rememberSession(); const user = await request<User>('/users/me'); setSession({ user, accessToken: pair.access_token }); navigate('/'); } catch (e) { setError(errorMessage(e)); }
+    });
   };
-  const resend = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); setError(''); try { await request('/auth/resend-activation', { method: 'POST', body: json({ username: String(data.get('username')), password: String(data.get('password')) }) }); setNotice(t.resendSuccess); } catch (e) { setError(errorMessage(e)); } };
-  return <div className="narrow-page"><Link className="back-link" to="/auth">← {t.login}</Link><section className="form-card"><p className="eyebrow">{t.activateAccount}</p><h1>{t.activateAccount}</h1><p className="muted">{t.activationHint}</p><form className="form-stack" onSubmit={(e) => void submit(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required /><Field label={t.activationCode} name="code" required inputMode="numeric" pattern="\d{8}" maxLength={8} />{error && <Notice>{error}</Notice>}<button className="button primary full" disabled={busy}>{busy ? t.loading : t.activate}</button></form><hr /><p className="eyebrow">{t.forgotActivation}</p><form className="form-stack" onSubmit={(e) => void resend(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required />{notice && <Notice kind="success">{notice}</Notice>}<button className="button secondary full">{t.resend}</button></form></section></div>;
+  const resend = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const username = String(data.get('username')); const password = String(data.get('password'));
+    void run('resend', async () => {
+      setError('');
+      try { await request('/auth/resend-activation', { method: 'POST', body: json({ username, password }) }); setNotice(t.resendSuccess); } catch (e) { setError(errorMessage(e)); }
+    });
+  };
+  return <div className="narrow-page"><Link className="back-link" to="/auth">← {t.login}</Link><section className="form-card"><p className="eyebrow">{t.activateAccount}</p><h1>{t.activateAccount}</h1><p className="muted">{t.activationHint}</p><form className="form-stack" onSubmit={(e) => void submit(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required /><Field label={t.activationCode} name="code" required inputMode="numeric" pattern="\d{8}" maxLength={8} />{error && <Notice>{error}</Notice>}<button className="button primary full" disabled={pending !== null}>{pending === 'submit' ? t.loading : t.activate}</button></form><hr /><p className="eyebrow">{t.forgotActivation}</p><form className="form-stack" onSubmit={(e) => void resend(e)}><Field label={t.username} name="username" defaultValue={initialUser} required /><Field label={t.password} name="password" type="password" required />{notice && <Notice kind="success">{notice}</Notice>}<button className="button secondary full" disabled={pending !== null}>{pending === 'resend' ? t.loading : t.resend}</button></form></section></div>;
 }
 
 function Dashboard() {
   const { session } = useSession(); const { t, number } = usePreferences();
-  const [lists, setLists] = useState<Wishlist[]>([]); const [archived, setArchived] = useState(false); const [offset, setOffset] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [showCreate, setShowCreate] = useState(false);
+  const [lists, setLists] = useState<Wishlist[]>([]); const [archived, setArchived] = useState(false); const [offset, setOffset] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [showCreate, setShowCreate] = useState(false); const [pending, run] = usePending();
   const load = useCallback(async () => { setLoading(true); setError(''); try { setLists(await request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=20&offset=${offset}`)); } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); } }, [archived, offset]);
   useEffect(() => { let active = true; request<Wishlist[]>(`/wishlists/${archived ? 'archived' : ''}?limit=20&offset=${offset}`).then((data) => { if (active) setLists(data); }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [archived, offset]);
-  const create = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request('/wishlists/create', { method: 'POST', body: json({ wishlist_name: String(data.get('name')), is_public: data.get('public') === 'on' }) }); setShowCreate(false); await load(); } catch (e) { setError(errorMessage(e)); } };
+  const create = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const wishlistName = String(data.get('name')); const isPublic = data.get('public') === 'on';
+    void run('create', async () => {
+      setError('');
+      try { await request('/wishlists/create', { method: 'POST', body: json({ wishlist_name: wishlistName, is_public: isPublic }) }); setShowCreate(false); await load(); } catch (e) { setError(errorMessage(e)); }
+    });
+  };
   return <section className="dashboard"><PageTitle eyebrow={`${t.user} · ${session?.user.username}`} title={archived ? t.archived : t.wishlists} action={<button className="button primary" onClick={() => setShowCreate((v) => !v)}>{showCreate ? t.cancel : <><span>＋</span>{t.createWishlist}</>}</button>} />
     <div className="page-toolbar"><div className="segmented"><button className={!archived ? 'active' : ''} aria-pressed={!archived} onClick={() => { setLoading(true); setError(''); setOffset(0); setArchived(false); }}>{t.wishlists}</button><button className={archived ? 'active' : ''} aria-pressed={archived} onClick={() => { setLoading(true); setError(''); setOffset(0); setArchived(true); }}>{t.archived}</button></div><Link className="subtle-link" to="/explore">{t.explore} →</Link></div>
-    {showCreate && <form className="inline-form create-form" onSubmit={(e) => void create(e)}><Field label={t.wishlistName} name="name" required maxLength={255} /><label className="check-field"><input name="public" type="checkbox" />{t.public}</label><button className="button primary">{t.create}</button></form>}
+    {showCreate && <form className="inline-form create-form" onSubmit={(e) => void create(e)}><Field label={t.wishlistName} name="name" required maxLength={255} /><label className="check-field"><input name="public" type="checkbox" />{t.public}</label><button className="button primary" disabled={pending !== null}>{pending === 'create' ? t.loading : t.create}</button></form>}
     {error && <Notice>{error}</Notice>}{loading ? <Loading /> : lists.length ? <div className="wishlist-grid">{lists.map((list, index) => <WishlistCard key={list.uuid} list={list} index={index} onChange={load} />)}</div> : <EmptyState title={t.empty} onCreate={() => setShowCreate(true)} />}
     {!loading && (offset > 0 || lists.length === 20) && <nav className="pagination" aria-label={t.pagination}><button className="button secondary" disabled={offset === 0} onClick={() => { setLoading(true); setOffset((value) => Math.max(0, value - 20)); }}>{t.previous}</button><span>{t.page} {number(offset / 20 + 1)}</span><button className="button secondary" disabled={lists.length < 20} onClick={() => { setLoading(true); setOffset((value) => value + 20); }}>{t.next}</button></nav>}
     <div className="welcome-strip"><div className="welcome-icon">✧</div><div><strong>{t.tagline}</strong><p>{t.pageCount} {number(lists.length)}</p></div></div>
@@ -145,38 +172,64 @@ function Dashboard() {
 }
 
 function WishlistCard({ list, index, onChange }: { list: Wishlist; index: number; onChange: () => void }) {
-  const { t, date, number } = usePreferences(); const { session } = useSession(); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const owner = session?.user.username === list.owner_username;
-  const action = async (path: string, method = 'POST', body?: unknown) => { setBusy(true); setErr(''); try { await request(path, { method, ...(body ? { body: json(body) } : {}) }); onChange(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
-  return <article className={`wishlist-card color-${index % 4}`}><div className="card-top"><span className="card-icon">{['✿', '✦', '♡', '✳'][index % 4]}</span><div className="card-menu">{list.is_public && <span className="tag">{t.public}</span>}{owner && <button className="icon-button" disabled={busy} title={list.is_archived ? t.unarchive : t.archive} onClick={() => void action(`/wishlists/${list.is_archived ? 'unarchive' : 'archive'}/${list.uuid}`)}>{list.is_archived ? '↶' : '⌑'}</button>}</div></div>
-    <Link to={`/wishlists/${list.uuid}`} state={{ wishlist: list }} className="card-title">{list.name}<span>↗</span></Link><p className="card-subtitle">{number(list.items.length)} {t.itemCount} · {date(list.created_at)}</p><div className="card-bottom"><span className="tiny-avatars">{list.owner_username.slice(0, 1).toUpperCase()}</span><span>{list.owner_username}</span>{owner && <button className="privacy-button" onClick={() => void action(`/wishlists/set-visibility/${list.uuid}`, 'POST', { is_public: !list.is_public })}>{list.is_public ? t.makePrivate : t.makePublic}</button>}</div>{err && <small className="inline-error">{err}</small>}</article>;
+  const { t, date, number } = usePreferences(); const { session } = useSession(); const [pending, run] = usePending(); const [err, setErr] = useState(''); const owner = session?.user.username === list.owner_username;
+  const action = (key: string, path: string, method = 'POST', body?: unknown) => run(key, async () => {
+    setErr('');
+    try { await request(path, { method, ...(body ? { body: json(body) } : {}) }); onChange(); } catch (e) { setErr(errorMessage(e)); }
+  });
+  return <article className={`wishlist-card color-${index % 4}`}><div className="card-top"><span className="card-icon">{['✿', '✦', '♡', '✳'][index % 4]}</span><div className="card-menu">{list.is_public && <span className="tag">{t.public}</span>}{owner && <button className="icon-button" disabled={pending !== null} title={list.is_archived ? t.unarchive : t.archive} onClick={() => void action('archive', `/wishlists/${list.is_archived ? 'unarchive' : 'archive'}/${list.uuid}`)}>{list.is_archived ? '↶' : '⌑'}</button>}</div></div>
+    <Link to={`/wishlists/${list.uuid}`} state={{ wishlist: list }} className="card-title">{list.name}<span>↗</span></Link><p className="card-subtitle">{number(list.items.length)} {t.itemCount} · {date(list.created_at)}</p><div className="card-bottom"><span className="tiny-avatars">{list.owner_username.slice(0, 1).toUpperCase()}</span><span>{list.owner_username}</span>{owner && <button className="privacy-button" disabled={pending !== null} onClick={() => void action('visibility', `/wishlists/set-visibility/${list.uuid}`, 'POST', { is_public: !list.is_public })}>{pending === 'visibility' ? t.loading : list.is_public ? t.makePrivate : t.makePublic}</button>}</div>{err && <small className="inline-error">{err}</small>}</article>;
 }
 
 function WishlistPage() {
   const { uuid = '' } = useParams(); const { t, date, number } = usePreferences(); const { session, loading } = useSession(); const location = useLocation(); const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist; const sharedWishlist = !session && routeWishlist?.uuid === uuid ? routeWishlist : null; const [loadedList, setLoadedList] = useState<Wishlist | null>(null); const [loadedUuid, setLoadedUuid] = useState(''); const [error, setError] = useState(''); const [addOpen, setAddOpen] = useState(false); const [renameOpen, setRenameOpen] = useState(false); const list = sharedWishlist ?? (loadedList?.uuid === uuid ? loadedList : null); const isLoading = loading || (!sharedWishlist && loadedUuid !== uuid);
   const load = useCallback(async () => { try { setLoadedList(await request<Wishlist>(`/wishlists/${uuid}`)); } catch (e) { setError(errorMessage(e)); } }, [uuid]); useEffect(() => { if (loading || sharedWishlist) return; let active = true; request<Wishlist>(`/wishlists/${uuid}`).then((data) => { if (active) { setLoadedList(data); setError(''); } }).catch((e) => { if (active) setError(errorMessage(e)); }).finally(() => { if (active) setLoadedUuid(uuid); }); return () => { active = false; }; }, [uuid, sharedWishlist, loading, session?.user.username]);
-  const action = async (path: string, body?: unknown) => { setError(''); try { await request(path, { method: 'POST', ...(body ? { body: json(body) } : {}) }); await load(); } catch (e) { setError(errorMessage(e)); } };
-  const addItem = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request(`/wishlists/add-item/${uuid}`, { method: 'POST', body: json({ name: String(data.get('name')), quantity: Number(data.get('quantity')), measurement_unit: String(data.get('unit')), priority: Number(data.get('priority')) }) }); setAddOpen(false); await load(); } catch (e) { setError(errorMessage(e)); } };
-  const renameList = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); try { await request(`/wishlists/change-name/${uuid}`, { method: 'POST', body: json({ new_name: String(data.get('name')) }) }); setRenameOpen(false); await load(); } catch (e) { setError(errorMessage(e)); } };
-  const removeItem = async (item: WishlistItem) => { if (!window.confirm(t.removeConfirm)) return; await action(`/wishlists/remove-item/${uuid}`, { item_uuid: item.uuid }); };
+  const [pending, run] = usePending();
+  const action = (key: string, path: string, body?: unknown) => run(key, async () => {
+    setError('');
+    try { await request(path, { method: 'POST', ...(body ? { body: json(body) } : {}) }); await load(); } catch (e) { setError(errorMessage(e)); }
+  });
+  const addItem = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get('name')); const quantity = Number(data.get('quantity')); const measurementUnit = String(data.get('unit')); const priority = Number(data.get('priority'));
+    void run('add', async () => {
+      setError('');
+      try { await request(`/wishlists/add-item/${uuid}`, { method: 'POST', body: json({ name, quantity, measurement_unit: measurementUnit, priority }) }); setAddOpen(false); await load(); } catch (e) { setError(errorMessage(e)); }
+    });
+  };
+  const renameList = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const newName = String(data.get('name'));
+    void run('rename', async () => {
+      setError('');
+      try { await request(`/wishlists/change-name/${uuid}`, { method: 'POST', body: json({ new_name: newName }) }); setRenameOpen(false); await load(); } catch (e) { setError(errorMessage(e)); }
+    });
+  };
+  const removeItem = (item: WishlistItem) => { if (!window.confirm(t.removeConfirm)) return; void action(`remove:${item.uuid}`, `/wishlists/remove-item/${uuid}`, { item_uuid: item.uuid }); };
   if (isLoading) return <Loading />;
   if (!list) return <div className="narrow-page"><Notice>{error || t.notFound}</Notice><Link className="button secondary" to="/">{t.back}</Link></div>;
   const isOwner = session?.user.username === list.owner_username;
   return <section className="detail-page"><Link className="back-link" to="/">← {t.back}</Link><PageTitle eyebrow={`${list.owner_username} · ${date(list.created_at)}`} title={list.name} action={isOwner ? <div className="detail-actions"><button className="button secondary" onClick={() => setRenameOpen((v) => !v)}>{t.rename}</button><button className="button primary" onClick={() => setAddOpen((v) => !v)}>{addOpen ? t.cancel : `＋ ${t.addItem}`}</button></div> : <span className="tag large">{t.shared}</span>} />
-    {error && <Notice>{error}</Notice>}{renameOpen && <form className="inline-form" onSubmit={(e) => void renameList(e)}><Field label={t.wishlistName} name="name" defaultValue={list.name} required maxLength={255} /><button className="button primary">{t.save}</button></form>}{addOpen && <form className="inline-form add-form" onSubmit={(e) => void addItem(e)}><Field label={t.itemName} name="name" required maxLength={255} /><Field label={t.quantity} name="quantity" type="number" min="1" max="1000" defaultValue="1" required /><label className="field"><span>{t.unit}</span><select name="unit"><option value="piece">{t.piece}</option><option value="meter">{t.meter}</option><option value="kg.">{t.kg}</option></select></label><label className="field"><span>{t.priority}</span><select name="priority" defaultValue="2"><option value="1">{t.priorityNames[0]}</option><option value="2">{t.priorityNames[1]}</option><option value="3">{t.priorityNames[2]}</option></select></label><button className="button primary">{t.addItem}</button></form>}
-    <div className="items-panel">{list.items.length ? list.items.map((item) => <ItemRow key={item.uuid} item={item} owner={isOwner} onPurchased={() => void action(`/wishlists/mark-item-as-${item.is_purchased ? 'not-purchased' : 'purchased'}/${uuid}`, { item_uuid: item.uuid })} onRemove={() => void removeItem(item)} />) : <EmptyState title={t.empty} onCreate={isOwner ? () => setAddOpen(true) : undefined} />}</div><div className="detail-meta"><span>{number(list.items.length)} {t.itemCount}</span><span>{list.is_public ? t.public : t.private}</span></div>
+    {error && <Notice>{error}</Notice>}{renameOpen && <form className="inline-form" onSubmit={(e) => void renameList(e)}><Field label={t.wishlistName} name="name" defaultValue={list.name} required maxLength={255} /><button className="button primary" disabled={pending !== null}>{pending === 'rename' ? t.loading : t.save}</button></form>}{addOpen && <form className="inline-form add-form" onSubmit={(e) => void addItem(e)}><Field label={t.itemName} name="name" required maxLength={255} /><Field label={t.quantity} name="quantity" type="number" min="1" max="1000" defaultValue="1" required /><label className="field"><span>{t.unit}</span><select name="unit"><option value="piece">{t.piece}</option><option value="meter">{t.meter}</option><option value="kg.">{t.kg}</option></select></label><label className="field"><span>{t.priority}</span><select name="priority" defaultValue="2"><option value="1">{t.priorityNames[0]}</option><option value="2">{t.priorityNames[1]}</option><option value="3">{t.priorityNames[2]}</option></select></label><button className="button primary" disabled={pending !== null}>{pending === 'add' ? t.loading : t.addItem}</button></form>}
+    <div className="items-panel">{list.items.length ? list.items.map((item) => <ItemRow key={item.uuid} item={item} owner={isOwner} busy={pending !== null} onPurchased={() => void action(`purchase:${item.uuid}`, `/wishlists/mark-item-as-${item.is_purchased ? 'not-purchased' : 'purchased'}/${uuid}`, { item_uuid: item.uuid })} onRemove={() => removeItem(item)} />) : <EmptyState title={t.empty} onCreate={isOwner ? () => setAddOpen(true) : undefined} />}</div><div className="detail-meta"><span>{number(list.items.length)} {t.itemCount}</span><span>{list.is_public ? t.public : t.private}</span></div>
   </section>;
 }
-function ItemRow({ item, owner, onPurchased, onRemove }: { item: WishlistItem; owner: boolean; onPurchased: () => void; onRemove: () => void }) {
+function ItemRow({ item, owner, busy, onPurchased, onRemove }: { item: WishlistItem; owner: boolean; busy: boolean; onPurchased: () => void; onRemove: () => void }) {
   const { t, date, number } = usePreferences();
-  return <article className={`item-row ${item.is_purchased ? 'is-purchased' : ''}`}><button className="purchase-check" onClick={owner ? onPurchased : undefined} disabled={!owner} aria-label={item.is_purchased ? t.undoPurchased : t.markPurchased} aria-pressed={item.is_purchased}>{item.is_purchased ? '✓' : ''}</button><div className="item-main"><strong>{item.name}</strong><small>{date(item.created_at)}</small></div><span className="item-quantity">{number(item.quantity)} {item.measurement_unit === 'piece' ? t.piece : item.measurement_unit === 'meter' ? t.meter : t.kg}</span><span className={`priority priority-${item.priority}`}>{t.priorityNames[item.priority - 1]}</span><span className="item-state">{item.is_purchased ? t.purchased : ''}</span>{owner && <button className="icon-button danger-icon" onClick={onRemove} title={t.remove}>×</button>}</article>;
+  return <article className={`item-row ${item.is_purchased ? 'is-purchased' : ''}`}><button className="purchase-check" onClick={owner ? onPurchased : undefined} disabled={!owner || busy} aria-label={item.is_purchased ? t.undoPurchased : t.markPurchased} aria-pressed={item.is_purchased}>{item.is_purchased ? '✓' : ''}</button><div className="item-main"><strong>{item.name}</strong><small>{date(item.created_at)}</small></div><span className="item-quantity">{number(item.quantity)} {item.measurement_unit === 'piece' ? t.piece : item.measurement_unit === 'meter' ? t.meter : t.kg}</span><span className={`priority priority-${item.priority}`}>{t.priorityNames[item.priority - 1]}</span><span className="item-state">{item.is_purchased ? t.purchased : ''}</span>{owner && <button className="icon-button danger-icon" onClick={onRemove} disabled={busy} title={t.remove}>×</button>}</article>;
 }
 
 function ProfilePage() {
-  const { session, refreshUser } = useSession(); const { t } = usePreferences(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [confirming, setConfirming] = useState(false);
-  const run = async (event: FormEvent<HTMLFormElement>, path: string, success: string) => { event.preventDefault(); const formElement = event.currentTarget; const data = new FormData(formElement); setError(''); setNotice(''); const body = Object.fromEntries([...data.entries()].map(([key, value]) => [key, String(value)])); try { await request(path, { method: path.endsWith('/confirm') ? 'POST' : 'PATCH', body: json(path.includes('email') && !path.endsWith('/confirm') ? { new_email: body.new_email } : path.includes('password') ? { old_password: body.old_password, new_password: body.new_password } : { code: body.code }) }); setNotice(success); if (path === '/users/me/email') setConfirming(true); else await refreshUser(); formElement.reset(); } catch (e) { setError(errorMessage(e)); } };
+  const { session, refreshUser } = useSession(); const { t } = usePreferences(); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [confirming, setConfirming] = useState(false); const [pending, run] = usePending();
+  const submit = (event: FormEvent<HTMLFormElement>, key: string, path: string, success: string) => {
+    event.preventDefault(); const formElement = event.currentTarget; const data = new FormData(formElement);
+    const body = Object.fromEntries([...data.entries()].map(([entryKey, value]) => [entryKey, String(value)]));
+    void run(key, async () => {
+      setError(''); setNotice('');
+      try { await request(path, { method: path.endsWith('/confirm') ? 'POST' : 'PATCH', body: json(path.includes('email') && !path.endsWith('/confirm') ? { new_email: body.new_email } : path.includes('password') ? { old_password: body.old_password, new_password: body.new_password } : { code: body.code }) }); setNotice(success); if (path === '/users/me/email') setConfirming(true); else await refreshUser(); formElement.reset(); } catch (e) { setError(errorMessage(e)); }
+    });
+  };
   return <div className="narrow-page"><Link className="back-link" to="/">← {t.back}</Link><PageTitle eyebrow={t.profileName} title={session?.user.username || t.profile} /><div className="profile-summary"><span className="profile-avatar">{session?.user.username.slice(0, 1).toUpperCase()}</span><div><strong>{session?.user.email}</strong><small>{session?.user.is_active ? t.accountActive : t.accountInactive}</small></div></div>{error && <Notice>{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}
-    <section className="form-card profile-form"><h2>{t.changeEmail}</h2><p className="muted">{t.changeEmailRequestSent}</p><form className="form-stack" onSubmit={(e) => void run(e, '/users/me/email', t.changeEmailRequestSent)}><Field label={t.newEmail} name="new_email" type="email" required /><button className="button secondary">{t.changeEmail}</button></form>{confirming && <form className="form-stack confirm-email" onSubmit={(e) => void run(e, '/users/me/email/confirm', t.success)}><p className="muted">{t.emailConfirm}</p><Field label={t.activationCode} name="code" required pattern="\d{8}" maxLength={8} /><button className="button primary">{t.verifyEmail}</button></form>}</section>
-    <section className="form-card profile-form"><h2>{t.changePassword}</h2><form className="form-stack" onSubmit={(e) => void run(e, '/users/me/password', t.success)}><Field label={t.oldPassword} name="old_password" type="password" required /><Field label={t.newPassword} name="new_password" type="password" required /><button className="button secondary">{t.changePassword}</button></form></section>
+    <section className="form-card profile-form"><h2>{t.changeEmail}</h2><p className="muted">{t.changeEmailRequestSent}</p><form className="form-stack" onSubmit={(e) => void submit(e, 'email', '/users/me/email', t.changeEmailRequestSent)}><Field label={t.newEmail} name="new_email" type="email" required /><button className="button secondary" disabled={pending !== null}>{pending === 'email' ? t.loading : t.changeEmail}</button></form>{confirming && <form className="form-stack confirm-email" onSubmit={(e) => void submit(e, 'confirm-email', '/users/me/email/confirm', t.success)}><p className="muted">{t.emailConfirm}</p><Field label={t.activationCode} name="code" required pattern="\d{8}" maxLength={8} /><button className="button primary" disabled={pending !== null}>{pending === 'confirm-email' ? t.loading : t.verifyEmail}</button></form>}</section>
+    <section className="form-card profile-form"><h2>{t.changePassword}</h2><form className="form-stack" onSubmit={(e) => void submit(e, 'password', '/users/me/password', t.success)}><Field label={t.oldPassword} name="old_password" type="password" required /><Field label={t.newPassword} name="new_password" type="password" required /><button className="button secondary" disabled={pending !== null}>{pending === 'password' ? t.loading : t.changePassword}</button></form></section>
   </div>;
 }
 
