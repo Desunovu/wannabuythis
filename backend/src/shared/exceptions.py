@@ -18,11 +18,15 @@ class VerificationException(ApplicationException):
     pass
 
 
+class Unauthorized(ApplicationException):
+    pass
+
+
 class Forbidden(ApplicationException):
     pass
 
 
-class TokenException(ApplicationException):
+class TokenException(Unauthorized):
     def __init__(self, message: str):
         super().__init__(message)
 

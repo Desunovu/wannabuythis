@@ -241,13 +241,13 @@ class TestFastAPIUsersAuthRoutes:
             "password": valid_password,
         }
         response = client_with_deactivated_user.post(url=AUTH_LOGIN_URL, data=form_data)
-        assert response.status_code == 403
+        assert response.status_code == 401
 
     def test_deactivated_user_rejected_on_protected_route(
         self, client_with_deactivated_user_token
     ):
         response = client_with_deactivated_user_token.get(GET_CURRENT_USER_URL)
-        assert response.status_code == 403
+        assert response.status_code == 401
 
     def test_activate(self, client_with_deactivated_user, deactivated_user):
         code = self._create_code(

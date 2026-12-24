@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -289,4 +289,155 @@ it('resets pagination when the active wishlist tab is clicked and ignores repeat
 
   fireEvent.click(screen.getByRole('button', { name: 'My wishlists' }));
   expect(firstPageRequests()).toBe(2);
+});
+
+it('returns to sign in with a notice when an active session expires', async () => {
+  rememberSession();
+  let refreshCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      refreshCalls++;
+      if (refreshCalls === 1) {
+        return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ detail: 'Invalid refresh token' }), { status: 401 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (input === '/api/wishlists/archived?limit=20&offset=0') {
+      return new Response(JSON.stringify({ detail: 'Expired' }), { status: 401 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+
+  await expect(screen.findByRole('heading', { name: 'Sign in' })).resolves.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Your session has ended. Please sign in again.');
+  expect(screen.queryByRole('heading', { name: 'My wishlists' })).not.toBeInTheDocument();
+});
+
+it.each([
+  { kind: 'private', isPublic: false, isArchived: false },
+  { kind: 'archived public', isPublic: true, isArchived: true },
+])('does not show a $kind wishlist from route state to a guest', async ({ isPublic, isArchived }) => {
+  const fetchMock = vi.fn(async () => new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[{
+        pathname: `/wishlists/${wishlistUuid}`,
+        state: { wishlist: {
+          uuid: wishlistUuid,
+          owner_username: 'alice',
+          name: 'Secret list',
+          items: [],
+          is_archived: isArchived,
+          is_public: isPublic,
+          created_at: '2026-01-01T00:00:00Z',
+        } },
+      }]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('The requested information was not found.');
+  expect(screen.queryByText('Secret list')).not.toBeInTheDocument();
+});
+
+it('does not restart session restoration on navigation', async () => {
+  rememberSession();
+  let refreshCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      refreshCalls++;
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Account settings'));
+  await expect(screen.findByRole('heading', { name: 'alice' })).resolves.toBeInTheDocument();
+  expect(refreshCalls).toBe(1);
+});
+
+it('keeps the refreshed access token when refreshing the user after a password change', async () => {
+  rememberSession();
+  let refreshCalls = 0;
+  let meCalls = 0;
+  let emailAuthorization: string | null = null;
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    const authorization = new Headers(init?.headers).get('Authorization');
+    if (input === '/api/auth/refresh') {
+      refreshCalls++;
+      return new Response(JSON.stringify({
+        access_token: refreshCalls === 1 ? 'access-old' : 'access-new',
+        token_type: 'bearer',
+      }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      meCalls++;
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/users/me/password') {
+      return authorization === 'Bearer access-old'
+        ? new Response(JSON.stringify({ detail: 'Expired' }), { status: 401 })
+        : new Response(null, { status: 200 });
+    }
+    if (input === '/api/users/me/email') {
+      emailAuthorization = authorization;
+      return new Response(null, { status: 202 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/profile']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'alice' })).resolves.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'old-password' } });
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'new-password' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+  await waitFor(() => expect(meCalls).toBe(2));
+  fireEvent.change(screen.getByLabelText('New email'), { target: { value: 'new@example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+  await waitFor(() => expect(emailAuthorization).toBe('Bearer access-new'));
 });

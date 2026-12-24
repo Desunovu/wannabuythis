@@ -17,6 +17,7 @@ export function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const sessionExpired = (location.state as { notice?: string } | null)?.notice === 'sessionExpired';
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,6 +90,7 @@ export function AuthPage() {
             required
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           />
+          {sessionExpired && !error && <Notice>{t.sessionExpired}</Notice>}
           {error && <Notice>{error}</Notice>}
           {info && <Notice kind="success">{info}</Notice>}
           <button className="button primary full" disabled={busy}>

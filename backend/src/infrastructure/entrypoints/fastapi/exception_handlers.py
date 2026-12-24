@@ -15,7 +15,7 @@ from src.shared.exceptions import (
     ConflictException,
     Forbidden,
     NotFoundException,
-    TokenException,
+    Unauthorized,
     ValidationException,
     VerificationException,
 )
@@ -48,6 +48,6 @@ exception_to_exception_handlers = {
     ValidationException: _detail_handler(HTTP_422_UNPROCESSABLE_ENTITY),
     VerificationException: _detail_handler(HTTP_401_UNAUTHORIZED),
     Forbidden: _detail_handler(HTTP_403_FORBIDDEN),
-    TokenException: _detail_handler(HTTP_401_UNAUTHORIZED),
+    Unauthorized: _detail_handler(HTTP_401_UNAUTHORIZED),
     IntegrityError: handle_sqlalchemy_integrity_error,
 }

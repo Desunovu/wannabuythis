@@ -102,4 +102,5 @@ export const ru: Messages = {
   status: 'Статус',
   deactivateConfirm: 'Деактивировать этот аккаунт? Пользователь будет отключён.',
   pageCount: 'Списков на этой странице:',
+  sessionExpired: 'Сессия завершена. Войдите снова.',
 };

@@ -1,7 +1,12 @@
-from src.shared.exceptions import ConflictException, Forbidden, NotFoundException
+from src.shared.exceptions import (
+    ConflictException,
+    Forbidden,
+    NotFoundException,
+    Unauthorized,
+)
 
 
-class UserNotActive(Forbidden):
+class UserNotActive(Unauthorized):
     def __init__(self, username: str):
         super().__init__(
             f"User {username} cannot perform this action because it is not active"

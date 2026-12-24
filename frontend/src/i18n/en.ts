@@ -100,6 +100,7 @@ export const en = {
   status: 'Status',
   deactivateConfirm: 'Deactivate this account? The user will be signed out.',
   pageCount: 'Wishlists on this page:',
+  sessionExpired: 'Your session has ended. Please sign in again.',
 } as const;
 
 type MessageValue<T> = T extends readonly string[] ? { readonly [Index in keyof T]: string } : string;

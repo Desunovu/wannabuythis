@@ -25,13 +25,13 @@ export function WishlistPage() {
   const { session, loading } = useSession();
   const location = useLocation();
   const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist;
-  const sharedWishlist = !session && routeWishlist?.uuid === uuid ? routeWishlist : null;
+  const sharedWishlist = !session && routeWishlist?.uuid === uuid && routeWishlist.is_public && !routeWishlist.is_archived ? routeWishlist : null;
   const [loadedList, setLoadedList] = useState<Wishlist | null>(null);
   const [loadedUuid, setLoadedUuid] = useState('');
   const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  const list = sharedWishlist ?? (loadedList?.uuid === uuid ? loadedList : null);
+  const list = sharedWishlist ?? (loadedList?.uuid === uuid && (session || (loadedList.is_public && !loadedList.is_archived)) ? loadedList : null);
   const isLoading = loading || (!sharedWishlist && loadedUuid !== uuid);
 
   const load = useCallback(async () => {
