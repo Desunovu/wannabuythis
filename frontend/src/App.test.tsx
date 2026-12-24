@@ -441,3 +441,161 @@ it('keeps the refreshed access token when refreshing the user after a password c
   fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
   await waitFor(() => expect(emailAuthorization).toBe('Bearer access-new'));
 });
+
+it('shows a retryable error instead of the empty state when wishlists fail to load', async () => {
+  rememberSession();
+  let listCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      listCalls++;
+      if (listCalls === 1) return new Response(JSON.stringify({ detail: 'boom' }), { status: 500 });
+      return new Response(JSON.stringify([{
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Recovered list',
+        items: [],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  expect(screen.queryByText('Nothing here yet. Add something you love.')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await expect(screen.findByText('Recovered list')).resolves.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(listCalls).toBe(2);
+});
+
+it('shows a retryable error instead of the empty state when public wishlists fail to load', async () => {
+  let listCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/wishlists/user/alice?limit=20&offset=0') {
+      listCalls++;
+      if (listCalls === 1) return new Response(JSON.stringify({ detail: 'boom' }), { status: 500 });
+      return new Response(JSON.stringify([{
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Public list',
+        items: [],
+        is_archived: false,
+        is_public: true,
+        created_at: '2026-01-01T00:00:00Z',
+      }]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/explore/alice']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  expect(screen.queryByText('Nothing here yet. Add something you love.')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await expect(screen.findByText('Public list')).resolves.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(listCalls).toBe(2);
+});
+
+it('shows a retryable error instead of the empty users state in the admin page', async () => {
+  rememberSession();
+  let listCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'root', email: 'root@example.com', is_active: true, is_superuser: true }), { status: 200 });
+    }
+    if (input === '/api/admin/users?limit=20&offset=0') {
+      listCalls++;
+      if (listCalls === 1) return new Response(JSON.stringify({ detail: 'boom' }), { status: 500 });
+      return new Response(JSON.stringify([{ username: 'alice', is_active: true, is_superuser: false }]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/admin']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  expect(screen.queryByText('No users found')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await expect(screen.findByText('alice')).resolves.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(listCalls).toBe(2);
+});
+
+it('lets an admin return to the previous page after a page load error', async () => {
+  rememberSession();
+  let secondPageCalls = 0;
+  const firstPage = Array.from({ length: 20 }, (_, index) => ({
+    username: `user-${index}`,
+    is_active: true,
+    is_superuser: false,
+  }));
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'root', email: 'root@example.com', is_active: true, is_superuser: true }), { status: 200 });
+    }
+    if (input === '/api/admin/users?limit=20&offset=0') {
+      return new Response(JSON.stringify(firstPage), { status: 200 });
+    }
+    if (input === '/api/admin/users?limit=20&offset=20') {
+      secondPageCalls++;
+      return new Response(JSON.stringify({ detail: 'boom' }), { status: 500 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/admin']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('user-0')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+  await expect(screen.findByText('user-0')).resolves.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(secondPageCalls).toBe(1);
+});

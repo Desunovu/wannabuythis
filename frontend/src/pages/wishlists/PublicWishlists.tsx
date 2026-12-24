@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../../api/client';
 import { getUserWishlists, type Wishlist } from '../../api/endpoints';
-import { EmptyState, Loading, Notice, PageTitle } from '../../components/ui';
+import { EmptyState, ErrorState, Loading, PageTitle } from '../../components/ui';
 import { usePreferences } from '../../usePreferences';
 import { WishlistCard } from './WishlistCard';
 
@@ -18,6 +18,19 @@ function PublicWishlistsForUser({ username }: { username: string }) {
   const [loading, setLoading] = useState(true);
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
+  const visibleLists = lists.filter((list) => list.is_public && !list.is_archived);
+
+  const retry = () => {
+    setLoading(true);
+    setError('');
+    setRevision((value) => value + 1);
+  };
+
+  const page = (nextOffset: number) => {
+    setLoading(true);
+    setError('');
+    setOffset(nextOffset);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,30 +54,25 @@ function PublicWishlistsForUser({ username }: { username: string }) {
         ← {t.explore}
       </Link>
       <PageTitle eyebrow={t.shared} title={username} />
-      {error && <Notice>{error}</Notice>}
       {loading ? (
         <Loading />
-      ) : lists.filter((list) => list.is_public && !list.is_archived).length ? (
+      ) : error ? (
+        <ErrorState message={error} onRetry={retry} />
+      ) : visibleLists.length ? (
         <div className="wishlist-grid">
-          {lists
-            .filter((list) => list.is_public && !list.is_archived)
-            .map((list, index) => (
-              <WishlistCard key={list.uuid} list={list} index={index} onChange={() => setRevision((value) => value + 1)} />
-            ))}
+          {visibleLists.map((list, index) => (
+            <WishlistCard key={list.uuid} list={list} index={index} onChange={() => setRevision((value) => value + 1)} />
+          ))}
         </div>
       ) : (
         <EmptyState title={t.empty} />
       )}
-      {!loading && (offset > 0 || lists.length === 20) && (
+      {!loading && (offset > 0 || (!error && lists.length === 20)) && (
         <nav className="pagination" aria-label={t.pagination}>
           <button
             className="button secondary"
             disabled={offset === 0}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setOffset((value) => Math.max(0, value - 20));
-            }}
+            onClick={() => page(Math.max(0, offset - 20))}
           >
             {t.previous}
           </button>
@@ -73,12 +81,8 @@ function PublicWishlistsForUser({ username }: { username: string }) {
           </span>
           <button
             className="button secondary"
-            disabled={lists.length < 20}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setOffset((value) => value + 20);
-            }}
+            disabled={!!error || lists.length < 20}
+            onClick={() => page(offset + 20)}
           >
             {t.next}
           </button>

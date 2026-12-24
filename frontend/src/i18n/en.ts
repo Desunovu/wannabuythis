@@ -48,6 +48,7 @@ export const en = {
   empty: 'Nothing here yet. Add something you love.',
   loading: 'Loading…',
   error: 'Something went wrong',
+  retry: 'Retry',
   success: 'Saved',
   noUsers: 'No users found',
   changeEmail: 'Change email',

@@ -8,7 +8,7 @@ import {
   listUsers,
   type AdminUser,
 } from '../../api/endpoints';
-import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
+import { EmptyState, ErrorState, Field, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePreferences } from '../../usePreferences';
 
 const USERS_PAGE_SIZE = 20;
@@ -19,6 +19,8 @@ export function AdminPage() {
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
   const [busyUser, setBusyUser] = useState('');
   const [editing, setEditing] = useState<{ username: string; field: 'email' | 'password' } | null>(null);
@@ -27,10 +29,13 @@ export function AdminPage() {
     let active = true;
     listUsers({ offset })
       .then((data) => {
-        if (active) setUsers(data);
+        if (active) {
+          setUsers(data);
+          setLoadError('');
+        }
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e));
+        if (active) setLoadError(errorMessage(e));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -38,7 +43,21 @@ export function AdminPage() {
     return () => {
       active = false;
     };
-  }, [offset]);
+  }, [offset, revision]);
+
+  const retry = () => {
+    setLoading(true);
+    setLoadError('');
+    setError('');
+    setRevision((value) => value + 1);
+  };
+
+  const page = (nextOffset: number) => {
+    setLoading(true);
+    setLoadError('');
+    setError('');
+    setOffset(nextOffset);
+  };
 
   const act = async (username: string, operation: () => Promise<void>) => {
     setBusyUser(username);
@@ -46,9 +65,13 @@ export function AdminPage() {
     setNotice('');
     try {
       await operation();
-      setUsers(await listUsers({ offset }));
       setEditing(null);
       setNotice(t.success);
+      try {
+        setUsers(await listUsers({ offset }));
+      } catch (e) {
+        setLoadError(errorMessage(e));
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -63,6 +86,8 @@ export function AdminPage() {
       {notice && <Notice kind="success">{notice}</Notice>}
       {loading ? (
         <Loading />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={retry} />
       ) : users.length ? (
         <div className="users-table">
           <div className="table-head">
@@ -148,15 +173,12 @@ export function AdminPage() {
       ) : (
         <EmptyState title={t.noUsers} />
       )}
-      {!loading && (offset > 0 || users.length === USERS_PAGE_SIZE) && (
+      {!loading && (offset > 0 || (!loadError && users.length === USERS_PAGE_SIZE)) && (
         <nav className="pagination" aria-label={t.pagination}>
           <button
             className="button secondary"
             disabled={offset === 0}
-            onClick={() => {
-              setLoading(true);
-              setOffset((value) => Math.max(0, value - USERS_PAGE_SIZE));
-            }}
+            onClick={() => page(Math.max(0, offset - USERS_PAGE_SIZE))}
           >
             {t.previous}
           </button>
@@ -165,11 +187,8 @@ export function AdminPage() {
           </span>
           <button
             className="button secondary"
-            disabled={users.length < USERS_PAGE_SIZE}
-            onClick={() => {
-              setLoading(true);
-              setOffset((value) => value + USERS_PAGE_SIZE);
-            }}
+            disabled={!!loadError || users.length < USERS_PAGE_SIZE}
+            onClick={() => page(offset + USERS_PAGE_SIZE)}
           >
             {t.next}
           </button>

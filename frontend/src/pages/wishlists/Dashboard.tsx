@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../../api/client';
 import { createWishlist, listWishlists, type Wishlist } from '../../api/endpoints';
-import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
+import { EmptyState, ErrorState, Field, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePending } from '../../hooks/usePending';
 import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
@@ -16,16 +16,19 @@ export function Dashboard() {
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [pending, run] = usePending();
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
+    setLoadError('');
     try {
       setLists(await listWishlists({ archived, offset }));
     } catch (e) {
-      setError(errorMessage(e));
+      setLoadError(errorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -35,10 +38,13 @@ export function Dashboard() {
     let active = true;
     listWishlists({ archived, offset })
       .then((data) => {
-        if (active) setLists(data);
+        if (active) {
+          setLists(data);
+          setLoadError('');
+        }
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e));
+        if (active) setLoadError(errorMessage(e));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -46,14 +52,29 @@ export function Dashboard() {
     return () => {
       active = false;
     };
-  }, [archived, offset]);
+  }, [archived, offset, revision]);
 
   const selectTab = (nextArchived: boolean) => {
     if (nextArchived === archived && offset === 0) return;
     setLoading(true);
+    setLoadError('');
     setError('');
     setOffset(0);
     setArchived(nextArchived);
+  };
+
+  const retry = () => {
+    setLoading(true);
+    setLoadError('');
+    setError('');
+    setRevision((value) => value + 1);
+  };
+
+  const page = (nextOffset: number) => {
+    setLoading(true);
+    setLoadError('');
+    setError('');
+    setOffset(nextOffset);
   };
 
   const create = (event: FormEvent<HTMLFormElement>) => {
@@ -127,6 +148,8 @@ export function Dashboard() {
       {error && <Notice>{error}</Notice>}
       {loading ? (
         <Loading />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={retry} />
       ) : lists.length ? (
         <div className="wishlist-grid">
           {lists.map((list, index) => (
@@ -136,16 +159,12 @@ export function Dashboard() {
       ) : (
         <EmptyState title={t.empty} onCreate={() => setShowCreate(true)} />
       )}
-      {!loading && (offset > 0 || lists.length === 20) && (
+      {!loading && (offset > 0 || (!loadError && lists.length === 20)) && (
         <nav className="pagination" aria-label={t.pagination}>
           <button
             className="button secondary"
             disabled={offset === 0}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setOffset((value) => Math.max(0, value - 20));
-            }}
+            onClick={() => page(Math.max(0, offset - 20))}
           >
             {t.previous}
           </button>
@@ -154,12 +173,8 @@ export function Dashboard() {
           </span>
           <button
             className="button secondary"
-            disabled={lists.length < 20}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setOffset((value) => value + 20);
-            }}
+            disabled={!!loadError || lists.length < 20}
+            onClick={() => page(offset + 20)}
           >
             {t.next}
           </button>

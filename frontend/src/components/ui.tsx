@@ -35,6 +35,18 @@ export function PageTitle({ eyebrow, title, action }: { eyebrow?: string; title:
   );
 }
 
+export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = usePreferences();
+  return (
+    <div className="error-state">
+      <Notice>{message}</Notice>
+      <button className="button secondary" onClick={onRetry}>
+        {t.retry}
+      </button>
+    </div>
+  );
+}
+
 export function EmptyState({ title, onCreate }: { title: string; onCreate?: () => void }) {
   const { t } = usePreferences();
   return (
