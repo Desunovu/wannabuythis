@@ -96,3 +96,15 @@ Scopes: `backend`, `frontend`.
 Subject only, no body. Add a body (max 3 lines) only when the diff cannot speak for itself; never narrate what changed.
 
 Always propose a commit message at the end of every change the agent makes. The message must cover the entire diff, not just the last step.
+
+<!-- BACKLOG.MD GUIDELINES START -->
+<!-- backlog.md-instructions-version: 2.0.0 -->
+## Backlog.md
+
+This project uses Backlog.md for tasks (plans, acceptance criteria, Q&A), drafts, milestones, docs and project decisions.
+
+- `backlog agent-instructions` — Start here for Backlog work.
+- `backlog <command> --help` — Commands and options (record changes via CLI only).
+<!-- BACKLOG.MD GUIDELINES END -->
+
+Create Backlog.md tasks via `backlog task create`: Russian imperative title without a trailing period, a Russian 1–3 sentence description covering context → change → expected result/check with exact files, keys, numbers and alternatives, one area label, matching `--type` and `--priority`, and dependencies only when genuinely blocked.

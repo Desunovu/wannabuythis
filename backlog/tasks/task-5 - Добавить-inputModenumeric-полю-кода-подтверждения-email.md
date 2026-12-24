@@ -1,0 +1,26 @@
+---
+id: TASK-5
+title: Добавить inputMode=numeric полю кода подтверждения email
+status: To Do
+assignee: []
+created_date: '2026-12-24T20:19:18Z'
+updated_date: '2026-12-24T20:27:13Z'
+field_updated_at:
+  labels: '2026-12-24T20:24:15.966Z'
+  content: '2026-12-24T20:27:13.289Z'
+labels:
+  - frontend
+dependencies: []
+priority: low
+type: enhancement
+ordinal: 5000
+workflow_history:
+  - at: '2026-12-24T20:19:19Z'
+    status: To Do
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+В ProfilePage задать полю кода подтверждения email inputMode=numeric, чтобы на мобильных открывалась цифровая клавиатура.
+<!-- SECTION:DESCRIPTION:END -->
