@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../../api/client';
 import { createWishlist, listWishlists, type Wishlist } from '../../api/endpoints';
@@ -21,18 +21,12 @@ export function Dashboard() {
   const [showCreate, setShowCreate] = useState(false);
   const [pending, run] = usePending();
 
-  const load = useCallback(async () => {
+  const reload = () => {
     setLoading(true);
     setError('');
     setLoadError('');
-    try {
-      setLists(await listWishlists({ archived, offset }));
-    } catch (e) {
-      setLoadError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [archived, offset]);
+    setRevision((value) => value + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -63,13 +57,6 @@ export function Dashboard() {
     setArchived(nextArchived);
   };
 
-  const retry = () => {
-    setLoading(true);
-    setLoadError('');
-    setError('');
-    setRevision((value) => value + 1);
-  };
-
   const page = (nextOffset: number) => {
     setLoading(true);
     setLoadError('');
@@ -87,7 +74,7 @@ export function Dashboard() {
       try {
         await createWishlist({ wishlist_name: wishlistName, is_public: isPublic });
         setShowCreate(false);
-        await load();
+        reload();
       } catch (e) {
         setError(errorMessage(e));
       }
@@ -149,11 +136,11 @@ export function Dashboard() {
       {loading ? (
         <Loading />
       ) : loadError ? (
-        <ErrorState message={loadError} onRetry={retry} />
+        <ErrorState message={loadError} onRetry={reload} />
       ) : lists.length ? (
         <div className="wishlist-grid">
           {lists.map((list, index) => (
-            <WishlistCard key={list.uuid} list={list} index={index} onChange={load} />
+            <WishlistCard key={list.uuid} list={list} index={index} onChange={reload} />
           ))}
         </div>
       ) : (

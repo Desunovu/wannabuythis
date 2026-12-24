@@ -485,6 +485,109 @@ it('shows a retryable error instead of the empty state when wishlists fail to lo
   expect(listCalls).toBe(2);
 });
 
+it('reloads the dashboard after creating a wishlist', async () => {
+  rememberSession();
+  let listCalls = 0;
+  const existing = {
+    uuid: wishlistUuid,
+    owner_username: 'alice',
+    name: 'Existing list',
+    items: [],
+    is_archived: false,
+    is_public: false,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const created = { ...existing, uuid: '22222222-2222-2222-2222-222222222222', name: 'Birthday' };
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      listCalls++;
+      return new Response(JSON.stringify(listCalls === 1 ? [existing] : [existing, created]), { status: 200 });
+    }
+    if (input === '/api/wishlists/create') {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Existing list')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /New wishlist/ }));
+  fireEvent.change(screen.getByLabelText('Wishlist name'), { target: { value: 'Birthday' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create wishlist' }));
+  await expect(screen.findByText('Birthday')).resolves.toBeInTheDocument();
+  expect(listCalls).toBe(2);
+});
+
+it('reloads the dashboard and clears a failed create notice after a card action', async () => {
+  rememberSession();
+  let listCalls = 0;
+  let visibilityCalls = 0;
+  const list = {
+    uuid: wishlistUuid,
+    owner_username: 'alice',
+    name: 'Existing list',
+    items: [],
+    is_archived: false,
+    is_public: false,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      listCalls++;
+      return new Response(JSON.stringify([{ ...list, is_public: listCalls > 1 }]), { status: 200 });
+    }
+    if (input === '/api/wishlists/create') {
+      return new Response(JSON.stringify({ detail: 'Name already exists' }), { status: 409 });
+    }
+    if (input === `/api/wishlists/set-visibility/${wishlistUuid}`) {
+      visibilityCalls++;
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Existing list')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /New wishlist/ }));
+  fireEvent.change(screen.getByLabelText('Wishlist name'), { target: { value: 'Existing list' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create wishlist' }));
+  await expect(screen.findByText('Name already exists')).resolves.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Make public' }));
+  await waitFor(() => expect(listCalls).toBe(2));
+  await expect(screen.findByRole('button', { name: 'Make private' })).resolves.toBeInTheDocument();
+  expect(visibilityCalls).toBe(1);
+  expect(screen.queryByText('Name already exists')).not.toBeInTheDocument();
+});
+
 it('shows a retryable error instead of the empty state when public wishlists fail to load', async () => {
   let listCalls = 0;
   const fetchMock = vi.fn(async (input: string) => {
