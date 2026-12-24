@@ -9,6 +9,7 @@ import {
   type AdminUser,
 } from '../../api/endpoints';
 import { EmptyState, ErrorState, Field, Loading, Notice, PageTitle } from '../../components/ui';
+import { usePending } from '../../hooks/usePending';
 import { usePreferences } from '../../usePreferences';
 
 const USERS_PAGE_SIZE = 20;
@@ -22,7 +23,7 @@ export function AdminPage() {
   const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
-  const [busyUser, setBusyUser] = useState('');
+  const [pending, run] = usePending();
   const [editing, setEditing] = useState<{ username: string; field: 'email' | 'password' } | null>(null);
 
   useEffect(() => {
@@ -59,25 +60,23 @@ export function AdminPage() {
     setOffset(nextOffset);
   };
 
-  const act = async (username: string, operation: () => Promise<void>) => {
-    setBusyUser(username);
-    setError('');
-    setNotice('');
-    try {
-      await operation();
-      setEditing(null);
-      setNotice(t.success);
+  const act = (key: string, operation: () => Promise<void>) =>
+    run(key, async () => {
+      setError('');
+      setNotice('');
       try {
-        setUsers(await listUsers({ offset }));
+        await operation();
+        setEditing(null);
+        setNotice(t.success);
+        try {
+          setUsers(await listUsers({ offset }));
+        } catch (e) {
+          setLoadError(errorMessage(e));
+        }
       } catch (e) {
-        setLoadError(errorMessage(e));
+        setError(errorMessage(e));
       }
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusyUser('');
-    }
-  };
+    });
 
   return (
     <section className="admin-page">
@@ -106,33 +105,34 @@ export function AdminPage() {
                   !is_superuser && (
                     <button
                       className="small-button"
-                      disabled={busyUser === username}
+                      disabled={pending !== null}
                       onClick={() => {
-                        if (window.confirm(t.deactivateConfirm)) void act(username, () => deactivateUser(username));
+                        if (window.confirm(t.deactivateConfirm))
+                          void act(`deactivate:${username}`, () => deactivateUser(username));
                       }}
                     >
-                      {t.deactivateUser}
+                      {pending === `deactivate:${username}` ? t.loading : t.deactivateUser}
                     </button>
                   )
                 ) : (
                   <button
                     className="small-button"
-                    disabled={busyUser === username}
-                    onClick={() => void act(username, () => activateUser(username))}
+                    disabled={pending !== null}
+                    onClick={() => void act(`activate:${username}`, () => activateUser(username))}
                   >
-                    {t.activateUser}
+                    {pending === `activate:${username}` ? t.loading : t.activateUser}
                   </button>
                 )}
                 <button
                   className="small-button"
-                  disabled={busyUser === username}
+                  disabled={pending !== null}
                   onClick={() => setEditing({ username, field: 'email' })}
                 >
                   {t.changeEmail}
                 </button>
                 <button
                   className="small-button"
-                  disabled={busyUser === username}
+                  disabled={pending !== null}
                   onClick={() => setEditing({ username, field: 'password' })}
                 >
                   {t.adminPassword}
@@ -146,9 +146,9 @@ export function AdminPage() {
                     const data = new FormData(event.currentTarget);
                     const value = String(data.get('value') ?? '');
                     if (editing.field === 'email') {
-                      void act(username, () => changeUserEmail(username, { new_email: value }));
+                      void act(`save:${username}`, () => changeUserEmail(username, { new_email: value }));
                     } else {
-                      void act(username, () => changeUserPassword(username, { new_password: value }));
+                      void act(`save:${username}`, () => changeUserPassword(username, { new_password: value }));
                     }
                   }}
                 >
@@ -159,10 +159,15 @@ export function AdminPage() {
                     required
                     autoComplete="off"
                   />
-                  <button className="button primary" disabled={busyUser === username}>
-                    {t.save}
+                  <button className="button primary" disabled={pending !== null}>
+                    {pending === `save:${username}` ? t.loading : t.save}
                   </button>
-                  <button className="button secondary" type="button" onClick={() => setEditing(null)}>
+                  <button
+                    className="button secondary"
+                    type="button"
+                    disabled={pending !== null}
+                    onClick={() => setEditing(null)}
+                  >
                     {t.cancel}
                   </button>
                 </form>
@@ -177,7 +182,7 @@ export function AdminPage() {
         <nav className="pagination" aria-label={t.pagination}>
           <button
             className="button secondary"
-            disabled={offset === 0}
+            disabled={offset === 0 || pending !== null}
             onClick={() => page(Math.max(0, offset - USERS_PAGE_SIZE))}
           >
             {t.previous}
@@ -187,7 +192,7 @@ export function AdminPage() {
           </span>
           <button
             className="button secondary"
-            disabled={!!loadError || users.length < USERS_PAGE_SIZE}
+            disabled={!!loadError || pending !== null || users.length < USERS_PAGE_SIZE}
             onClick={() => page(offset + USERS_PAGE_SIZE)}
           >
             {t.next}
