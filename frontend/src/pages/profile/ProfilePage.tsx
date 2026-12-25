@@ -86,7 +86,14 @@ export function ProfilePage() {
             }
           >
             <p className="muted">{t.emailConfirm}</p>
-            <Field label={t.activationCode} name="code" required pattern="\d{8}" maxLength={8} />
+            <Field
+              label={t.activationCode}
+              name="code"
+              required
+              inputMode="numeric"
+              pattern="\d{8}"
+              maxLength={8}
+            />
             <button className="button primary" disabled={pending !== null}>
               {pending === 'confirm-email' ? t.loading : t.verifyEmail}
             </button>
