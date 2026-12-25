@@ -27,13 +27,13 @@ export function Landing() {
         <div className="art-orbit orbit-two" />
         <div className="art-note note-one">
           <span>✿</span>
-          <strong>little things</strong>
-          <small>worth dreaming of</small>
+          <strong>{t.noteOneTitle}</strong>
+          <small>{t.noteOneSubtitle}</small>
         </div>
         <div className="art-note note-two">
           <span>♡</span>
-          <strong>good ideas</strong>
-          <small>all in one place</small>
+          <strong>{t.noteTwoTitle}</strong>
+          <small>{t.noteTwoSubtitle}</small>
         </div>
         <div className="art-center">✦</div>
         <div className="art-spark spark-one">✳</div>
