@@ -71,7 +71,6 @@ The command is available only when `ENV=development`. It creates a `devadmin` su
 ## Planned Features
 
 - **Marketplace Integration**: Add direct links to products
-- **Private Wishlists**: Create private wishlists visible only to you
 - **Gift Reservation**: Reserve gifts to prevent duplicate purchases
 - **Single-User Mode**: Run an instance for one person with registration disabled
 - **Reliable Event Processing**: Persist domain events (outbox) and process them asynchronously instead of in-process

@@ -107,4 +107,4 @@ This project uses Backlog.md for tasks (plans, acceptance criteria, Q&A), drafts
 - `backlog <command> --help` — Commands and options (record changes via CLI only).
 <!-- BACKLOG.MD GUIDELINES END -->
 
-Create Backlog.md tasks via `backlog task create`: Russian imperative title without a trailing period, a Russian 1–3 sentence description covering context → change → expected result/check with exact files, keys, numbers and alternatives, one area label, matching `--type` and `--priority`, and dependencies only when genuinely blocked.
+Create Backlog.md tasks via `backlog task create`: Russian imperative title without a trailing period, one area label, matching `--type` and `--priority`, and dependencies only when genuinely blocked. Keep tasks short: write a brief description (context → change → expected result/check, mentioning only significant files, keys, numbers and alternatives) and omit acceptance criteria, final summary and modified files when they add nothing beyond the description.
