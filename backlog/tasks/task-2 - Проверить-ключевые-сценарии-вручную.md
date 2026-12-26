@@ -1,13 +1,14 @@
 ---
 id: TASK-2
 title: Проверить ключевые сценарии вручную
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T20:19:15Z'
-updated_date: '2026-12-24T20:27:11Z'
+updated_date: '2026-12-26T10:59:45Z'
 field_updated_at:
   labels: '2026-12-24T20:24:14.179Z'
-  content: '2026-12-24T20:27:11.565Z'
+  content: '2026-12-26T10:59:45.325Z'
+  status: '2026-12-26T10:59:45.325Z'
 labels:
   - qa
 dependencies:
@@ -20,6 +21,9 @@ ordinal: 2000
 workflow_history:
   - at: '2026-12-24T20:19:16Z'
     status: To Do
+  - at: '2026-12-26T10:59:45Z'
+    from: To Do
+    status: Done
 ---
 
 ## Description
