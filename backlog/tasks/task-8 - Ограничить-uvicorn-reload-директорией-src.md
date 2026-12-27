@@ -1,22 +1,31 @@
 ---
 id: TASK-8
 title: Ограничить uvicorn --reload директорией src
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T20:19:22Z'
-updated_date: '2026-12-24T20:34:39Z'
+updated_date: '2026-12-27T13:43:15Z'
 field_updated_at:
+  status: '2026-12-27T13:43:15.894Z'
   labels: '2026-12-24T20:24:17.726Z'
-  content: '2026-12-24T20:34:39.137Z'
+  content: '2026-12-27T13:43:15.894Z'
 labels:
   - dev-env
 dependencies: []
+modified_files:
+  - backend/Dockerfile
 priority: high
 type: bug
 ordinal: 8000
 workflow_history:
   - at: '2026-12-24T20:19:23Z'
     status: To Do
+  - at: '2026-12-27T13:41:29Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-27T13:43:15Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
