@@ -1,84 +1,66 @@
-# Wannabuythis
+# WannaBuyThis
 
-A wishlist app that runs either as a multi-user instance with its own registration and sign-in, or as a single-user instance for one person. Keep a list per occasion and track each item by status, priority, and quantity.
+A self-hosted wishlist app for organizing items by occasion. Users create private or public lists, add items, set priorities and quantities, and track what has been purchased. Multi-user accounts are available today (single-user mode coming soon).
+
+## Features
+
+- **Accounts and permissions:** register with email and password, confirm the email address, sign in and out, and change account details. Owners manage their own wishlists; admins can manage user accounts.
+- **Wishlists:** create and archive multiple lists, make them public for sharing, and track each item's quantity, unit, priority, and purchase status.
+- **Self-hosting:** Docker Compose runs the frontend, backend, PostgreSQL, Redis, and Traefik. The development setup includes Mailpit to capture test emails.
 
 ## Architecture
 
-The backend follows the patterns from *Architecture Patterns with Python* (Percival, Gregory); the pattern inventory, layout, and conventions are in [AGENTS.md](./AGENTS.md).
+The frontend is React, TypeScript, and Vite. The backend is FastAPI with SQLAlchemy; PostgreSQL stores application data, while Redis supports verification codes and rate limiting. Traefik routes browser traffic and `/api/*` requests. Backend modules use a modular-monolith structure, and the frontend API types are generated from OpenAPI. See [the architecture notes](docs/architecture.md) for the request flow and trade-offs.
 
-Not all of those patterns paid off. For example, the pure domain model with imperative SQLAlchemy mapping keeps costing more than declarative models.
+## Run locally
 
-## Development
-
-### Requirements
-
-`docker-compose` and `docker-buildx`.
-
-### Setup
-
-Start the application with hot-reload (React/Vite frontend):
+Requirements: Docker Compose v2 with the Compose Watch feature and Docker Buildx. Copy `.env.example` to `.env` and replace `SECRET_KEY` with a random value of at least 32 characters.
 
 ```bash
+cp .env.example .env
 docker compose -f compose.yml -f compose.dev.yml watch
 ```
 
-Open http://localhost — Traefik routes `/api/*` to the backend and everything else to the frontend. The API docs are at http://localhost:8000/docs, the Traefik dashboard at http://localhost:8080, and the frontend and PostgreSQL are also exposed directly on 3000 and 5432. The frontend source is in `frontend/`; install its dependencies with `cd frontend && npm ci`, run the Docker Compose development environment with hot reload, and create a production bundle with `npm run build`. When running Vite directly outside Compose, set `VITE_API_PROXY_TARGET=http://localhost:8000`. The production Docker image serves the static Vite bundle on port 3000 and falls back to `index.html` for client routes.
-
-To populate the development database with random wishlists, run:
+Open <http://localhost> for the app. The development Mailpit inbox at <http://localhost:8025> captures confirmation emails. To create development accounts and populated wishlists:
 
 ```bash
 docker compose -f compose.yml -f compose.dev.yml exec backend python -m src.cli seed-dev --users 3
 ```
 
-The command is available only when `ENV=development`. It creates a `devadmin` superuser and the requested number of `devuserNN` accounts.
+The command creates a `devadmin` account and the requested `devuserNN` accounts, then prints their logins and password. It runs only with `ENV=development`.
 
-## Deployment
+## Production deployment
 
-### Docker Compose
+Copy `.env.example` to `.env`, replace its template values, set a random `SECRET_KEY` of at least 32 characters and a strong `POSTGRES_PASSWORD`, and configure `SMTP_*` so the app can send account confirmation emails. Start the HTTP deployment:
 
-1. **Configure the environment**
+```bash
+docker compose up -d
+```
 
-   Fill in the values for your environment. Keep the file readable only by the deploy user.
-   ```bash
-   cp .env.example .env
-   chmod 600 .env
-   ```
+The backend applies database migrations at startup. Create the first active administrator once the stack is running:
 
-2. **Start the application**
+```bash
+docker compose exec backend python -m src.cli bootstrap-admin --username admin --email you@example.com
+```
 
-   For a local HTTP deployment:
-   ```bash
-   docker compose up -d
-   ```
+The command prompts for the administrator password.
 
-   For a public HTTPS deployment (`DOMAIN` must resolve to the host, ports 80 and 443 must be reachable):
-   ```bash
-   docker compose -f compose.yml -f compose.tls.yml up -d
-   ```
-   Traefik obtains and renews Let's Encrypt certificates and redirects HTTP to HTTPS.
+For public HTTPS, set `DOMAIN` and `ACME_EMAIL`, ensure the domain points to the host and ports 80 and 443 are reachable, then run:
 
-3. **Create the first administrator** (once, after the stack has started)
-   ```bash
-   docker compose exec backend python -m src.cli bootstrap-admin --username owner --email owner@example.com
-   ```
-   The command prompts for the password twice and creates an active superuser.
+```bash
+docker compose -f compose.yml -f compose.tls.yml up -d
+```
 
-   For automation, pipe the password through stdin:
-   ```bash
-   docker compose exec -T backend python -m src.cli bootstrap-admin --username owner --email owner@example.com --password-stdin
-   ```
+Traefik obtains and renews Let's Encrypt certificates and redirects HTTP to HTTPS.
 
-## Planned Features
+## CI
 
-- **Marketplace Integration**: Add direct links to products
-- **Gift Reservation**: Reserve gifts to prevent duplicate purchases
-- **Single-User Mode**: Run an instance for one person with registration disabled
-- **Reliable Event Processing**: Persist domain events (outbox) and process them asynchronously instead of in-process
+For pull requests that touch `backend/**`, GitHub Actions runs backend tests and checks that `frontend/openapi.json` matches the API. Ruff lint is advisory and does not block the workflow; frontend checks are not part of CI yet. A manual workflow publishes Docker images to GitHub Container Registry. Pushing a `VERSION` change to `main` creates a draft prerelease.
 
-## CI/CD
+## Roadmap
 
-GitHub Actions runs backend tests, ruff lint, and an OpenAPI spec check on pull requests touching `backend/**`; Docker images are built and pushed to GitHub Container Registry on manual trigger, and releases are created from the `VERSION` file.
+Planned and in-progress work is tracked in [Backlog.md](backlog/tasks/).
 
 ## License
 
-This project is licensed under the [GNU Affero General Public License v3.0](./LICENSE) (AGPL-3.0).
+This project is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
