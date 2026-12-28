@@ -110,6 +110,7 @@ export const en = {
   pageCount: 'Wishlists on this page:',
   sessionExpired: 'Your session has ended. Please sign in again.',
   startupError: 'Could not reach the server. Check your connection and try again.',
+  menu: 'Menu',
 } as const;
 
 type MessageValue<T> = T extends readonly string[] ? { readonly [Index in keyof T]: string } : string;

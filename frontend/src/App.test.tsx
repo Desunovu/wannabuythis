@@ -13,6 +13,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   forgetSession();
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 it('restores the session once from the cookie and loads a private wishlist with the refreshed token', async () => {
@@ -388,7 +389,8 @@ it('does not restart session restoration on navigation', async () => {
   );
 
   await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
-  fireEvent.click(screen.getByTitle('Account settings'));
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Account settings' }));
   await expect(screen.findByRole('heading', { name: 'alice' })).resolves.toBeInTheDocument();
   expect(refreshCalls).toBe(1);
 });
@@ -1045,4 +1047,75 @@ it('lets an admin return to the previous page after a page load error', async ()
   await expect(screen.findByText('user-0')).resolves.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(secondPageCalls).toBe(1);
+});
+
+it('keeps header controls in a menu that closes on Escape and outside click', async () => {
+  localStorage.setItem('wbt-language', 'en');
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  const trigger = screen.getByRole('button', { name: 'Menu' });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: 'РУ' })).not.toBeInTheDocument();
+  fireEvent.click(trigger);
+  await waitFor(() => expect(screen.queryByLabelText('Loading…')).not.toBeInTheDocument());
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'РУ' })).toBeInTheDocument();
+  expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'РУ' }));
+  expect(screen.getByRole('button', { name: 'Меню' })).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Войти' })).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(trigger);
+  fireEvent.click(trigger);
+  expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Войти' })).toBeInTheDocument();
+  fireEvent.pointerDown(document.body);
+  expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Войти' })).not.toBeInTheDocument();
+});
+
+it('closes the header menu on navigation and keeps it closed when returning', async () => {
+  localStorage.setItem('wbt-language', 'en');
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/wishlists/?limit=20&offset=0') return new Response(JSON.stringify([]), { status: 200 });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  function HistoryControls() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(-1)}>Back</button>;
+  }
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+        <HistoryControls />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  const trigger = screen.getByRole('button', { name: 'Menu' });
+  fireEvent.click(trigger);
+  await waitFor(() => expect(screen.queryByLabelText('Loading…')).not.toBeInTheDocument());
+  fireEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' }));
+  expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+
+  fireEvent.click(trigger);
+  fireEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' }));
+  fireEvent.click(trigger);
+  fireEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' }));
+  expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
 });

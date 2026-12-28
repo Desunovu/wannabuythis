@@ -155,12 +155,14 @@ hr {
 }
 
 .topbar {
-  height: 88px;
+  height: var(--topbar-height, 88px);
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
   gap: 20px;
+  position: relative;
+  z-index: 10;
 }
 
 .brand {
@@ -184,10 +186,82 @@ hr {
   box-shadow: 0 6px 14px #6659d94c;
 }
 
-.topbar-actions {
+.topbar-menu {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 18px;
+}
+
+.menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.menu-trigger-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.header-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  min-width: 230px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.header-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.header-menu-account {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.menu-user {
+  padding: 2px 5px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.menu-item {
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 620;
+  text-align: left;
+  padding: 8px 5px;
+  border-radius: 8px;
+}
+
+.menu-item:hover {
+  background: var(--surface-soft);
 }
 
 .settings-pill {
@@ -214,8 +288,7 @@ hr {
   box-shadow: 0 2px 6px #272a3810;
 }
 
-.theme-toggle,
-.text-button {
+.theme-toggle {
   border: 0;
   background: none;
   color: var(--ink);
@@ -231,7 +304,6 @@ hr {
   font-size: 12px;
 }
 
-.avatar-link,
 .profile-avatar {
   width: 34px;
   height: 34px;
@@ -281,15 +353,7 @@ hr {
   }
 
   .topbar {
-    height: 69px;
-  }
-
-  .theme-toggle span {
-    display: none;
-  }
-
-  .text-button {
-    font-size: 11px;
+    --topbar-height: 69px;
   }
 
   .main-content {
@@ -300,44 +364,9 @@ hr {
     font-size: 9px;
   }
 
-  .topbar-actions {
-    gap: 5px;
-  }
-
   .brand {
     gap: 7px;
     font-size: 14px;
-  }
-
-  .settings-pill {
-    padding: 2px;
-  }
-
-  .setting-button {
-    padding: 6px;
-  }
-}
-
-@media (max-width: 360px) {
-  .app-shell {
-    padding-inline: 12px;
-  }
-
-  .topbar {
-    gap: 6px;
-  }
-
-  .topbar-actions {
-    gap: 3px;
-  }
-
-  .theme-toggle {
-    padding-inline: 2px;
-  }
-
-  .text-button {
-    padding-inline: 2px;
-    font-size: 10px;
   }
 }
 
@@ -1520,7 +1549,6 @@ hr {
    ========================================================================== */
 
 .page-toolbar,
-.topbar-actions,
 .user-actions {
   flex-wrap: wrap;
 }
@@ -1543,6 +1571,27 @@ hr {
   padding: 0 14px;
   margin-top: 12px;
   height: 58px;
+}
+
+[data-theme="retro"] .menu-trigger,
+[data-theme="retro"] .header-menu {
+  border-radius: 0;
+  background: #c0c0c0;
+  border: 2px outset #fff;
+  box-shadow: 2px 2px 0 #333;
+}
+
+[data-theme="retro"] .menu-trigger {
+  box-shadow: none;
+}
+
+[data-theme="retro"] .menu-item {
+  border-radius: 0;
+}
+
+[data-theme="retro"] .menu-item:hover {
+  background: #000080;
+  color: white;
 }
 
 [data-theme="retro"] .brand-mark,
