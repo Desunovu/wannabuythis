@@ -73,9 +73,33 @@ export function errorMessage(error: unknown, language?: 'en' | 'ru'): string {
   const lang = language ?? (document.documentElement.lang === 'ru' ? 'ru' : 'en');
   if (error instanceof ApiError) {
     if (lang === 'ru') {
-      const localized: Record<number, string> = { 401: 'Сессия истекла или введены неверные данные.', 403: 'Недостаточно прав для этого действия.', 404: 'Запрошенные данные не найдены.', 409: 'Эти данные уже используются.', 422: 'Проверьте введенные данные.', 500: 'Ошибка сервера. Попробуйте позже.' };
-      return localized[error.status] ?? 'Не удалось выполнить запрос.';
+      const localized: Record<number, string> = {
+        401: 'Сессия истекла или введены неверные данные.',
+        403: 'Недостаточно прав для этого действия.',
+        404: 'Запрошенные данные не найдены.',
+        409: 'Эти данные уже используются.',
+        422: 'Проверьте введенные данные.',
+        429: 'Слишком много запросов. Попробуйте позже.',
+        500: 'Ошибка сервера. Попробуйте позже.',
+        502: 'Сервер временно недоступен. Попробуйте позже.',
+        503: 'Сервис временно недоступен. Попробуйте позже.',
+        504: 'Сервер не ответил вовремя. Попробуйте позже.',
+      };
+      return localized[error.status] ?? (error.status >= 500 ? 'Ошибка сервера. Попробуйте позже.' : 'Не удалось выполнить запрос.');
     }
+    const messages: Record<number, string> = {
+      401: 'Your session expired or the credentials are incorrect.',
+      403: 'You do not have permission to do this.',
+      404: 'The requested information was not found.',
+      409: 'These details are already in use.',
+      422: 'Please check the information you entered.',
+      429: 'Too many requests. Please try again later.',
+      500: 'Server error. Please try again later.',
+      502: 'The server is temporarily unavailable. Please try again later.',
+      503: 'The service is temporarily unavailable. Please try again later.',
+      504: 'The server took too long to respond. Please try again later.',
+    };
+    if (error.status === 429 || error.status === 502 || error.status === 503 || error.status === 504) return messages[error.status];
     if (typeof error.detail === 'string') return error.detail;
     if (Array.isArray(error.detail)) return error.detail.map((entry) => entry?.msg).filter(Boolean).join(', ');
     if (error.detail && typeof error.detail === 'object' && 'detail' in error.detail) {
@@ -83,8 +107,7 @@ export function errorMessage(error: unknown, language?: 'en' | 'ru'): string {
       if (typeof detail === 'string') return detail;
       if (Array.isArray(detail)) return detail.map((entry) => entry?.msg).filter(Boolean).join(', ');
     }
-    const messages = { 401: 'Your session expired or the credentials are incorrect.', 403: 'You do not have permission to do this.', 404: 'The requested information was not found.', 409: 'These details are already in use.', 422: 'Please check the information you entered.', 500: 'Server error. Please try again later.' };
-    return messages[error.status as keyof typeof messages] ?? `Request failed (${error.status}).`;
+    return messages[error.status] ?? (error.status >= 500 ? 'Server error. Please try again later.' : `Request failed (${error.status}).`);
   }
   if (error instanceof Error && error.name === 'AbortError') return '';
   return lang === 'ru' ? 'Ошибка соединения. Проверьте подключение к интернету.' : 'Network error. Check your internet connection.';

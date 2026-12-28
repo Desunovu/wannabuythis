@@ -116,4 +116,12 @@ describe('API request handling', () => {
   it('localizes authorization errors in Russian', () => {
     expect(errorMessage(new ApiError(403, 'Forbidden'), 'ru')).toBe('Недостаточно прав для этого действия.');
   });
+
+  it('localizes rate limit and gateway errors', () => {
+    expect(errorMessage(new ApiError(429, undefined), 'en')).toBe('Too many requests. Please try again later.');
+    expect(errorMessage(new ApiError(429, 'slow down'), 'ru')).toBe('Слишком много запросов. Попробуйте позже.');
+    expect(errorMessage(new ApiError(502, undefined), 'en')).toBe('The server is temporarily unavailable. Please try again later.');
+    expect(errorMessage(new ApiError(503, undefined), 'ru')).toBe('Сервис временно недоступен. Попробуйте позже.');
+    expect(errorMessage(new ApiError(504, undefined), 'ru')).toBe('Сервер не ответил вовремя. Попробуйте позже.');
+  });
 });

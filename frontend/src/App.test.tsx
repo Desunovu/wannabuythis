@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -657,6 +657,290 @@ it('shows a retryable error instead of the empty users state in the admin page',
   await expect(screen.findByText('alice')).resolves.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(listCalls).toBe(2);
+});
+
+it('shows a retryable error when the session cannot be restored on start', async () => {
+  rememberSession();
+  let refreshCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      refreshCalls++;
+      if (refreshCalls === 1) throw new TypeError('offline');
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('Could not reach the server. Check your connection and try again.');
+  expect(screen.queryByRole('heading', { name: 'A little list of things that make you happy.' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
+  expect(refreshCalls).toBe(2);
+});
+
+it('shows a retryable error when a wishlist fails to load and hides the add action from guests', async () => {
+  let loadCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      loadCalls++;
+      if (loadCalls === 1) return new Response(JSON.stringify({ detail: 'boom' }), { status: 500 });
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Shared list',
+        items: [],
+        is_archived: false,
+        is_public: true,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await expect(screen.findByRole('heading', { name: 'Shared list' })).resolves.toBeInTheDocument();
+  expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
+  expect(screen.queryByText('Nothing here yet. Add something you love.')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add an item' })).not.toBeInTheDocument();
+  expect(loadCalls).toBe(2);
+});
+
+it('creates a wishlist from the archive empty state and returns to the active lists', async () => {
+  rememberSession();
+  let listCalls = 0;
+  const existing = {
+    uuid: wishlistUuid,
+    owner_username: 'alice',
+    name: 'Existing list',
+    items: [],
+    is_archived: false,
+    is_public: false,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const created = { ...existing, uuid: '22222222-2222-2222-2222-222222222222', name: 'Birthday' };
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      listCalls++;
+      return new Response(JSON.stringify(listCalls === 1 ? [existing] : [existing, created]), { status: 200 });
+    }
+    if (input === '/api/wishlists/archived?limit=20&offset=0') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (input === '/api/wishlists/create') {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Existing list')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+  await expect(screen.findByRole('heading', { name: 'Your archive is empty.' })).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'New wishlist' }));
+  fireEvent.change(screen.getByLabelText('Wishlist name'), { target: { value: 'Birthday' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create wishlist' }));
+  await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
+  await expect(screen.findByText('Birthday')).resolves.toBeInTheDocument();
+});
+
+it('shows the retryable startup error on protected pages instead of redirecting to sign in', async () => {
+  rememberSession();
+  let refreshCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      refreshCalls++;
+      if (refreshCalls === 1) throw new TypeError('offline');
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/profile']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('Could not reach the server. Check your connection and try again.');
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await expect(screen.findByRole('heading', { name: 'alice' })).resolves.toBeInTheDocument();
+  expect(refreshCalls).toBe(2);
+});
+
+it('keeps sign-in available when session restore fails and clears the startup error after login', async () => {
+  rememberSession();
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') throw new TypeError('offline');
+    if (input === '/api/auth/login') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/auth']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Sign in' })).resolves.toBeInTheDocument();
+  expect(screen.queryByText('Could not reach the server. Check your connection and try again.')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  fireEvent.submit(screen.getByLabelText('Username').closest('form')!);
+  await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('keeps public routes available when session restore fails', async () => {
+  rememberSession();
+  const fetchMock = vi.fn(async () => {
+    throw new TypeError('offline');
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/explore']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByLabelText('Loading…')).not.toBeInTheDocument());
+  expect(screen.getByRole('heading', { name: 'Explore a wishlist' })).toBeInTheDocument();
+  expect(screen.queryByText('Could not reach the server. Check your connection and try again.')).not.toBeInTheDocument();
+});
+
+it('shows the add action for the owner of an empty wishlist', async () => {
+  rememberSession();
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Empty list',
+        items: [],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Empty list' })).resolves.toBeInTheDocument();
+  expect(screen.getByText('Nothing here yet. Add something you love.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add an item' }));
+  expect(screen.getByLabelText('What are you wishing for?')).toBeInTheDocument();
+});
+
+it('hides the dashboard welcome strip while loading and when loading fails', async () => {
+  rememberSession();
+  let resolveList!: (response: Response) => void;
+  const fetchMock = vi.fn((input: string) => {
+    if (input === '/api/auth/refresh') {
+      return Promise.resolve(new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 }));
+    }
+    if (input === '/api/users/me') {
+      return Promise.resolve(new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 }));
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Promise<Response>((resolve) => {
+        resolveList = resolve;
+      });
+    }
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await waitFor(() => expect(resolveList).toBeDefined());
+  expect(screen.getByRole('heading', { name: 'My wishlists' })).toBeInTheDocument();
+  expect(screen.queryByText(/Wishlists on this page:/)).not.toBeInTheDocument();
+  await act(async () => {
+    resolveList(new Response(JSON.stringify({ detail: 'boom' }), { status: 500 }));
+  });
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  expect(screen.queryByText(/Wishlists on this page:/)).not.toBeInTheDocument();
 });
 
 it('lets an admin return to the previous page after a page load error', async () => {

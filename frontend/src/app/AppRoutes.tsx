@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Loading } from '../components/ui';
+import { ErrorState, Loading } from '../components/ui';
+import { usePreferences } from '../usePreferences';
 import { NotFound } from '../pages/NotFound';
 import { Landing } from '../pages/Landing';
 import { ActivationPage } from '../pages/auth/ActivationPage';
@@ -14,11 +15,25 @@ import { Protected } from './Protected';
 import { useSession } from './useSession';
 
 export function AppRoutes() {
-  const { session, loading } = useSession();
+  const { session, loading, startupError, retryStartup } = useSession();
+  const { t } = usePreferences();
 
   return (
     <Routes>
-      <Route path="/" element={loading ? <Loading /> : session ? <Dashboard /> : <Landing />} />
+      <Route
+        path="/"
+        element={
+          loading ? (
+            <Loading />
+          ) : session ? (
+            <Dashboard />
+          ) : startupError ? (
+            <ErrorState message={t.startupError} onRetry={retryStartup} />
+          ) : (
+            <Landing />
+          )
+        }
+      />
       <Route path="/auth" element={loading ? <Loading /> : session ? <Navigate to="/" replace /> : <AuthPage />} />
       <Route path="/activate" element={<ActivationPage />} />
       <Route path="/explore" element={<ExplorePage />} />

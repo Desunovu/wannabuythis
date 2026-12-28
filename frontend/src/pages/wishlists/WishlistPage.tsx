@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { errorMessage } from '../../api/client';
+import { ApiError, errorMessage } from '../../api/client';
 import {
   addWishlistItem,
   changeWishlistName,
@@ -13,7 +13,7 @@ import {
   type Wishlist,
   type WishlistItem,
 } from '../../api/endpoints';
-import { EmptyState, Field, Loading, Notice, PageTitle } from '../../components/ui';
+import { EmptyState, ErrorState, Field, Loading, Notice, PageTitle } from '../../components/ui';
 import { usePending } from '../../hooks/usePending';
 import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
@@ -28,6 +28,8 @@ export function WishlistPage() {
   const sharedWishlist = !session && routeWishlist?.uuid === uuid && routeWishlist.is_public && !routeWishlist.is_archived ? routeWishlist : null;
   const [loadedList, setLoadedList] = useState<Wishlist | null>(null);
   const [loadedUuid, setLoadedUuid] = useState('');
+  const [loadError, setLoadError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
@@ -37,6 +39,7 @@ export function WishlistPage() {
   const load = useCallback(async () => {
     try {
       setLoadedList(await getWishlist(uuid));
+      setLoadError(null);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -49,11 +52,17 @@ export function WishlistPage() {
       .then((data) => {
         if (active) {
           setLoadedList(data);
+          setLoadError(null);
           setError('');
         }
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e));
+        if (active) {
+          setLoadError({
+            message: errorMessage(e),
+            retryable: !(e instanceof ApiError && e.status === 404),
+          });
+        }
       })
       .finally(() => {
         if (active) setLoadedUuid(uuid);
@@ -61,7 +70,14 @@ export function WishlistPage() {
     return () => {
       active = false;
     };
-  }, [uuid, sharedWishlist, loading, session?.user.username]);
+  }, [uuid, sharedWishlist, loading, session?.user.username, revision]);
+
+  const retryLoad = () => {
+    setError('');
+    setLoadError(null);
+    setLoadedUuid('');
+    setRevision((value) => value + 1);
+  };
 
   const [pending, run] = usePending();
   const action = (key: string, operation: () => Promise<void>) =>
@@ -119,7 +135,11 @@ export function WishlistPage() {
   if (!list) {
     return (
       <div className="narrow-page">
-        <Notice>{error || t.notFound}</Notice>
+        {loadError?.retryable ? (
+          <ErrorState message={loadError.message} onRetry={retryLoad} />
+        ) : (
+          <Notice>{loadError?.message || error || t.notFound}</Notice>
+        )}
         <Link className="button secondary" to="/">
           {t.back}
         </Link>
@@ -127,6 +147,7 @@ export function WishlistPage() {
     );
   }
   const isOwner = session?.user.username === list.owner_username;
+  const notice = error || loadError?.message;
 
   return (
     <section className="detail-page">
@@ -151,7 +172,7 @@ export function WishlistPage() {
           )
         }
       />
-      {error && <Notice>{error}</Notice>}
+      {notice && <Notice>{notice}</Notice>}
       {renameOpen && (
         <form className="inline-form" onSubmit={(e) => void renameList(e)}>
           <Field label={t.wishlistName} name="name" defaultValue={list.name} required maxLength={255} />
@@ -204,7 +225,11 @@ export function WishlistPage() {
             />
           ))
         ) : (
-          <EmptyState title={t.empty} onCreate={isOwner ? () => setAddOpen(true) : undefined} />
+          <EmptyState
+            title={isOwner ? t.emptyItems : t.emptyPublic}
+            actionLabel={t.addItem}
+            onCreate={isOwner ? () => setAddOpen(true) : undefined}
+          />
         )}
       </div>
       <div className="detail-meta">

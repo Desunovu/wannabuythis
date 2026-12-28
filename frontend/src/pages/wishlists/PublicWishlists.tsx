@@ -65,7 +65,7 @@ function PublicWishlistsForUser({ username }: { username: string }) {
           ))}
         </div>
       ) : (
-        <EmptyState title={t.empty} />
+        <EmptyState title={t.emptyPublic} />
       )}
       {!loading && (offset > 0 || (!error && lists.length === 20)) && (
         <nav className="pagination" aria-label={t.pagination}>

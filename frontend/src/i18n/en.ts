@@ -49,7 +49,10 @@ export const en = {
   unarchive: 'Restore',
   makePublic: 'Make public',
   makePrivate: 'Make private',
-  empty: 'Nothing here yet. Add something you love.',
+  emptyWishlists: 'No wishlists yet. Create your first one.',
+  emptyArchive: 'Your archive is empty.',
+  emptyItems: 'Nothing here yet. Add something you love.',
+  emptyPublic: 'Nothing here yet.',
   loading: 'Loading…',
   error: 'Something went wrong',
   retry: 'Retry',
@@ -106,6 +109,7 @@ export const en = {
   deactivateConfirm: 'Deactivate this account? The user will be signed out.',
   pageCount: 'Wishlists on this page:',
   sessionExpired: 'Your session has ended. Please sign in again.',
+  startupError: 'Could not reach the server. Check your connection and try again.',
 } as const;
 
 type MessageValue<T> = T extends readonly string[] ? { readonly [Index in keyof T]: string } : string;

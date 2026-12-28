@@ -74,6 +74,8 @@ export function Dashboard() {
       try {
         await createWishlist({ wishlist_name: wishlistName, is_public: isPublic });
         setShowCreate(false);
+        setArchived(false);
+        setOffset(0);
         reload();
       } catch (e) {
         setError(errorMessage(e));
@@ -144,7 +146,11 @@ export function Dashboard() {
           ))}
         </div>
       ) : (
-        <EmptyState title={t.empty} onCreate={() => setShowCreate(true)} />
+        <EmptyState
+          title={archived ? t.emptyArchive : t.emptyWishlists}
+          actionLabel={t.createWishlist}
+          onCreate={() => setShowCreate(true)}
+        />
       )}
       {!loading && (offset > 0 || (!loadError && lists.length === 20)) && (
         <nav className="pagination" aria-label={t.pagination}>
@@ -167,15 +173,17 @@ export function Dashboard() {
           </button>
         </nav>
       )}
-      <div className="welcome-strip">
-        <div className="welcome-icon">✧</div>
-        <div>
-          <strong>{t.tagline}</strong>
-          <p>
-            {t.pageCount} {number(lists.length)}
-          </p>
+      {!loading && !loadError && (
+        <div className="welcome-strip">
+          <div className="welcome-icon">✧</div>
+          <div>
+            <strong>{t.tagline}</strong>
+            <p>
+              {t.pageCount} {number(lists.length)}
+            </p>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

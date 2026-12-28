@@ -9,9 +9,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [startupError, setStartupError] = useState(false);
+  const [startupAttempt, setStartupAttempt] = useState(0);
   const setSession = useCallback((next: Session | null) => {
     sessionRef.current = next;
     setSessionState(next);
+    setStartupError(false);
     setAccessToken(next?.accessToken ?? null);
     if (!next) forgetSession();
   }, []);
@@ -38,11 +41,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const resume = async () => {
       try {
         const outcome = await refreshSession();
-        if (!active || outcome.status !== 'refreshed') return;
+        if (!active) return;
+        if (outcome.status === 'error') {
+          setStartupError(true);
+          return;
+        }
+        if (outcome.status !== 'refreshed') {
+          setStartupError(false);
+          return;
+        }
         const user = await getMe();
-        if (active) setSession({ user, accessToken: outcome.tokens.access_token });
+        if (active) {
+          setStartupError(false);
+          setSession({ user, accessToken: outcome.tokens.access_token });
+        }
       } catch {
         /* keep the session cookie so a transient failure can retry */
+        if (active) setStartupError(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -51,11 +66,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [setSession]);
+  }, [setSession, startupAttempt]);
+
+  const retryStartup = useCallback(() => {
+    setStartupError(false);
+    setLoading(true);
+    setStartupAttempt((value) => value + 1);
+  }, []);
 
   const value = useMemo<SessionContextValue>(
-    () => ({ session, loading, setSession, refreshUser }),
-    [session, loading, setSession, refreshUser],
+    () => ({ session, loading, startupError, retryStartup, setSession, refreshUser }),
+    [session, loading, startupError, retryStartup, setSession, refreshUser],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

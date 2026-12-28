@@ -47,7 +47,15 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   );
 }
 
-export function EmptyState({ title, onCreate }: { title: string; onCreate?: () => void }) {
+export function EmptyState({
+  title,
+  actionLabel,
+  onCreate,
+}: {
+  title: string;
+  actionLabel?: string;
+  onCreate?: () => void;
+}) {
   const { t } = usePreferences();
   return (
     <div className="empty-state">
@@ -55,7 +63,7 @@ export function EmptyState({ title, onCreate }: { title: string; onCreate?: () =
       <h2>{title}</h2>
       {onCreate && (
         <button className="button secondary" onClick={onCreate}>
-          {t.createWishlist}
+          {actionLabel ?? t.createWishlist}
         </button>
       )}
     </div>
