@@ -21,7 +21,7 @@ cp .env.example .env
 docker compose -f compose.yml -f compose.dev.yml watch
 ```
 
-Open <http://localhost> for the app. The development Mailpit inbox at <http://localhost:8025> captures confirmation emails. To create development accounts and populated wishlists:
+Open <http://localhost> for the app. In development, all outgoing mail goes to Mailpit (SMTP `mailpit:1025`, web inbox at <http://localhost:8025>) with sender `noreply@example.com` and no TLS or authentication. To create development accounts and populated wishlists:
 
 ```bash
 docker compose -f compose.yml -f compose.dev.yml exec backend python -m src.cli seed-dev --users 3

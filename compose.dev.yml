@@ -30,6 +30,10 @@ services:
       WATCHFILES_FORCE_POLLING: "false"
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
+      SMTP_SENDER: noreply@example.com
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_USE_TLS: "false"
       # Direct frontend and backend ports, when Traefik is bypassed
       CORS_ALLOW_ORIGINS: "http://localhost,http://localhost:3000"
     depends_on:
