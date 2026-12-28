@@ -426,15 +426,6 @@ hr {
   width: 100%;
 }
 
-.subtle-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--accent);
-  font-weight: 650;
-  font-size: 13px;
-}
-
 .hero-art {
   height: 420px;
   position: relative;
@@ -1332,11 +1323,6 @@ hr {
   .page-toolbar {
     align-items: flex-start;
     gap: 12px;
-  }
-
-  .page-toolbar>.subtle-link {
-    padding-top: 10px;
-    font-size: 11px;
   }
 
   .wishlist-card {

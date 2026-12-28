@@ -172,7 +172,7 @@ it('reads the auth mode and activation username from the router location', async
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it('resets pagination and reloads when another user is explored', async () => {
+it("resets pagination and reloads when navigating to another user's page", async () => {
   const makeWishlist = (uuid: string, ownerUsername: string, name: string) => ({
     uuid,
     owner_username: ownerUsername,
@@ -209,12 +209,12 @@ it('resets pagination and reloads when another user is explored', async () => {
 
   function GoToBob() {
     const navigate = useNavigate();
-    return <button onClick={() => navigate('/explore/bob')}>Go to Bob</button>;
+    return <button onClick={() => navigate('/users/bob')}>Go to Bob</button>;
   }
 
   render(
     <PreferencesProvider>
-      <MemoryRouter initialEntries={['/explore/alice']}>
+      <MemoryRouter initialEntries={['/users/alice']}>
         <App />
         <GoToBob />
       </MemoryRouter>
@@ -610,7 +610,7 @@ it('shows a retryable error instead of the empty state when public wishlists fai
 
   render(
     <PreferencesProvider>
-      <MemoryRouter initialEntries={['/explore/alice']}>
+      <MemoryRouter initialEntries={['/users/alice']}>
         <App />
       </MemoryRouter>
     </PreferencesProvider>,
@@ -849,22 +849,34 @@ it('keeps sign-in available when session restore fails and clears the startup er
 
 it('keeps public routes available when session restore fails', async () => {
   rememberSession();
-  const fetchMock = vi.fn(async () => {
-    throw new TypeError('offline');
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') throw new TypeError('offline');
+    if (input === '/api/wishlists/user/alice?limit=20&offset=0') {
+      return new Response(JSON.stringify([{
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Public list',
+        items: [],
+        is_archived: false,
+        is_public: true,
+        created_at: '2026-01-01T00:00:00Z',
+      }]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
   });
   vi.stubGlobal('fetch', fetchMock);
 
   render(
     <PreferencesProvider>
-      <MemoryRouter initialEntries={['/explore']}>
+      <MemoryRouter initialEntries={['/users/alice']}>
         <App />
       </MemoryRouter>
     </PreferencesProvider>,
   );
 
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await expect(screen.findByRole('heading', { name: 'alice' })).resolves.toBeInTheDocument();
+  await expect(screen.findByText('Public list')).resolves.toBeInTheDocument();
   await waitFor(() => expect(screen.queryByLabelText('Loading…')).not.toBeInTheDocument());
-  expect(screen.getByRole('heading', { name: 'Explore a wishlist' })).toBeInTheDocument();
   expect(screen.queryByText('Could not reach the server. Check your connection and try again.')).not.toBeInTheDocument();
 });
 

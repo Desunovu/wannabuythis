@@ -100,8 +100,6 @@ export function AuthPage() {
         </form>
         <div className="form-foot">
           <Link to="/activate">{t.activateAccount} →</Link>
-          <span> · </span>
-          <Link to="/explore">{t.explore} →</Link>
         </div>
       </section>
     </div>

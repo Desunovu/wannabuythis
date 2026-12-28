@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { errorMessage } from '../../api/client';
 import { getUserWishlists, type Wishlist } from '../../api/endpoints';
 import { EmptyState, ErrorState, Loading, PageTitle } from '../../components/ui';
@@ -50,9 +50,6 @@ function PublicWishlistsForUser({ username }: { username: string }) {
 
   return (
     <section className="dashboard">
-      <Link className="back-link" to="/explore">
-        ← {t.explore}
-      </Link>
       <PageTitle eyebrow={t.shared} title={username} />
       {loading ? (
         <Loading />

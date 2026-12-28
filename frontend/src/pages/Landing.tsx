@@ -18,9 +18,6 @@ export function Landing() {
             {t.login}
           </Link>
         </div>
-        <Link className="subtle-link" to="/explore">
-          {t.explore} <span>→</span>
-        </Link>
       </div>
       <div className="hero-art" aria-hidden="true">
         <div className="art-orbit orbit-one" />

@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { errorMessage } from '../../api/client';
 import { createWishlist, listWishlists, type Wishlist } from '../../api/endpoints';
 import { EmptyState, ErrorState, Field, Loading, Notice, PageTitle } from '../../components/ui';
@@ -118,9 +117,6 @@ export function Dashboard() {
             {t.archived}
           </button>
         </div>
-        <Link className="subtle-link" to="/explore">
-          {t.explore} →
-        </Link>
       </div>
       {showCreate && (
         <form className="inline-form create-form" onSubmit={(e) => void create(e)}>
