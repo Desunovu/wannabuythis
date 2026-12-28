@@ -26,6 +26,8 @@ services:
       target: development
     environment:
       ENV: development
+      # Avoid watchfiles polling on Docker Desktop's WSL kernel; Compose watch sync still triggers reload.
+      WATCHFILES_FORCE_POLLING: "false"
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       # Direct frontend and backend ports, when Traefik is bypassed
