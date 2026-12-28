@@ -1,7 +1,8 @@
 from dishka import FromDishka
-from dishka.integrations.fastapi import inject
+from dishka.integrations.fastapi import inject_sync
 from fastapi import APIRouter
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 from starlette import status
 from starlette.responses import JSONResponse
 
@@ -15,13 +16,13 @@ async def liveness():
 
 
 @health_router.get("/ready")
-@inject
-async def readiness(engine: FromDishka[Engine]):
+@inject_sync
+def readiness(engine: FromDishka[Engine]):
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             return {"status": "ready"}
-    except Exception:
+    except SQLAlchemyError:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"status": "not ready"},
