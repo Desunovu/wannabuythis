@@ -1202,12 +1202,14 @@ hr {
 
 .item-main {
   flex: 1;
+  min-width: 0;
   display: grid;
   gap: 5px;
 }
 
 .item-main strong {
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .item-main small {
