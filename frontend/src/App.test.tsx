@@ -906,6 +906,54 @@ it('shows the add action for the owner of an empty wishlist', async () => {
   expect(screen.getByLabelText('What are you wishing for?')).toBeInTheDocument();
 });
 
+it('gives the item remove button an accessible name for the owner', async () => {
+  rememberSession();
+  const itemUuid = '33333333-3333-3333-3333-333333333333';
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Wish list',
+        items: [{
+          uuid: itemUuid,
+          wishlist_uuid: wishlistUuid,
+          name: 'Book',
+          quantity: 1,
+          measurement_unit: 'piece',
+          priority: 2,
+          is_purchased: false,
+          created_at: '2026-01-01T00:00:00Z',
+        }],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Book')).resolves.toBeInTheDocument();
+  const removeButton = screen.getByRole('button', { name: 'Remove' });
+  expect(removeButton).toHaveAttribute('title', 'Remove');
+  expect(removeButton).toHaveTextContent('×');
+});
+
 it('hides the dashboard welcome strip while loading and when loading fails', async () => {
   rememberSession();
   let resolveList!: (response: Response) => void;

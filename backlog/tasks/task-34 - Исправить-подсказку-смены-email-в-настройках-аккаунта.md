@@ -1,9 +1,12 @@
 ---
 id: TASK-34
 title: Исправить подсказку смены email в настройках аккаунта
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T16:06:08Z'
+updated_date: '2026-12-28T13:50:35Z'
+field_updated_at:
+  status: '2026-12-28T13:50:35.405Z'
 labels:
   - frontend
 dependencies: []
@@ -13,6 +16,9 @@ ordinal: 34000
 workflow_history:
   - at: '2026-12-26T16:06:09Z'
     status: To Do
+  - at: '2026-12-28T13:50:35Z'
+    from: To Do
+    status: Done
 ---
 
 ## Description

@@ -56,7 +56,7 @@ export function ProfilePage() {
       {notice && <Notice kind="success">{notice}</Notice>}
       <section className="form-card profile-form">
         <h2>{t.changeEmail}</h2>
-        <p className="muted">{t.changeEmailRequestSent}</p>
+        {!confirming && <p className="muted">{t.changeEmailHint}</p>}
         <form
           className="form-stack"
           onSubmit={(e) =>

@@ -1310,8 +1310,14 @@ hr {
   }
 
   .page-title {
+    flex-direction: column;
     align-items: flex-start;
+    gap: 12px;
     margin-bottom: 22px;
+  }
+
+  .detail-actions {
+    flex-wrap: wrap;
   }
 
   .page-title h1 {

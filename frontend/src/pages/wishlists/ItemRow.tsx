@@ -37,7 +37,13 @@ export function ItemRow({
       <span className={`priority priority-${item.priority}`}>{t.priorityNames[item.priority - 1]}</span>
       <span className="item-state">{item.is_purchased ? t.purchased : ''}</span>
       {owner && (
-        <button className="icon-button danger-icon" onClick={onRemove} disabled={busy} title={t.remove}>
+        <button
+          className="icon-button danger-icon"
+          onClick={onRemove}
+          disabled={busy}
+          title={t.remove}
+          aria-label={t.remove}
+        >
           ×
         </button>
       )}

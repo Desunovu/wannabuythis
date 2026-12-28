@@ -1,9 +1,12 @@
 ---
 id: TASK-29
 title: Поправить шапку страницы списка на узком экране
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T10:59:25Z'
+updated_date: '2026-12-28T13:49:38Z'
+field_updated_at:
+  status: '2026-12-28T13:49:38.419Z'
 labels:
   - frontend
 dependencies: []
@@ -13,6 +16,9 @@ ordinal: 29000
 workflow_history:
   - at: '2026-12-26T10:59:26Z'
     status: To Do
+  - at: '2026-12-28T13:49:38Z'
+    from: To Do
+    status: Done
 ---
 
 ## Description

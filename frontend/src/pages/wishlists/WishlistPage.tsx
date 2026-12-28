@@ -21,7 +21,7 @@ import { ItemRow } from './ItemRow';
 
 export function WishlistPage() {
   const { uuid = '' } = useParams();
-  const { t, date, number } = usePreferences();
+  const { t, date, number, itemCount } = usePreferences();
   const { session, loading } = useSession();
   const location = useLocation();
   const routeWishlist = (location.state as { wishlist?: Wishlist } | null)?.wishlist;
@@ -234,7 +234,7 @@ export function WishlistPage() {
       </div>
       <div className="detail-meta">
         <span>
-          {number(list.items.length)} {t.itemCount}
+          {number(list.items.length)} {itemCount(list.items.length)}
         </span>
         <span>{list.is_public ? t.public : t.private}</span>
       </div>

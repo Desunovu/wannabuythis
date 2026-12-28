@@ -7,7 +7,7 @@ import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
 
 export function WishlistCard({ list, index, onChange }: { list: Wishlist; index: number; onChange: () => void }) {
-  const { t, date, number } = usePreferences();
+  const { t, date, number, itemCount } = usePreferences();
   const { session } = useSession();
   const [pending, run] = usePending();
   const [err, setErr] = useState('');
@@ -50,7 +50,7 @@ export function WishlistCard({ list, index, onChange }: { list: Wishlist; index:
         <span>↗</span>
       </Link>
       <p className="card-subtitle">
-        {number(list.items.length)} {t.itemCount} · {date(list.created_at)}
+        {number(list.items.length)} {itemCount(list.items.length)} · {date(list.created_at)}
       </p>
       <div className="card-bottom">
         <span className="tiny-avatars">{list.owner_username.slice(0, 1).toUpperCase()}</span>

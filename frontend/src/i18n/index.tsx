@@ -11,6 +11,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dataset.theme = theme; }, [lang, theme]);
   const setLang = (value: Language) => { setLangState(value); try { localStorage.setItem('wbt-language', value); } catch { /* storage may be disabled */ } };
   const setTheme = (value: Theme) => { setThemeState(value); document.documentElement.dataset.theme = value; try { localStorage.setItem('wbt-theme', value); } catch { /* storage may be disabled */ } };
-  const value = useMemo(() => ({ lang, theme, t: messages[lang], setLang, setTheme, date: (v: string) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(v)), number: (v: number) => new Intl.NumberFormat(lang).format(v) }), [lang, theme]);
+  const value = useMemo(() => {
+    const plural = new Intl.PluralRules(lang);
+    const t = messages[lang];
+    return {
+      lang,
+      theme,
+      t,
+      setLang,
+      setTheme,
+      date: (v: string) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(v)),
+      number: (v: number) => new Intl.NumberFormat(lang).format(v),
+      itemCount: (v: number) => {
+        const category = plural.select(v);
+        return category === 'one' ? t.itemCountOne : category === 'few' ? t.itemCountFew : t.itemCountMany;
+      },
+    };
+  }, [lang, theme]);
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }
