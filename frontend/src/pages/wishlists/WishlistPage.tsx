@@ -22,6 +22,8 @@ import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
 import { ItemRow } from './ItemRow';
 
+type ItemFilter = 'all' | 'unpurchased' | 'purchased';
+
 async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
@@ -56,6 +58,9 @@ export function WishlistPage() {
   const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [filterState, setFilterState] = useState<{ uuid: string; value: ItemFilter }>({ uuid, value: 'all' });
+  const filter = filterState.uuid === uuid ? filterState.value : 'all';
+  const setFilter = (value: ItemFilter) => setFilterState({ uuid, value });
   const list = sharedWishlist ?? (loadedList?.uuid === uuid && (session || (loadedList.is_public && !loadedList.is_archived)) ? loadedList : null);
   const isLoading = loading || (!sharedWishlist && loadedUuid !== uuid);
 
@@ -141,6 +146,9 @@ export function WishlistPage() {
       try {
         await addWishlistItem(uuid, { name, quantity, measurement_unit: measurementUnit, priority });
         setAddOpen(false);
+        setFilterState((state) =>
+          state.uuid === uuid && state.value === 'purchased' ? { uuid, value: 'all' } : state,
+        );
         await load();
       } catch (e) {
         setError(errorMessage(e));
@@ -187,6 +195,7 @@ export function WishlistPage() {
   }
   const isOwner = session?.user.username === list.owner_username;
   const notice = error || loadError?.message;
+  const visibleItems = filter === 'all' ? list.items : list.items.filter((item) => (filter === 'purchased') === item.is_purchased);
 
   return (
     <section className="detail-page">
@@ -279,24 +288,55 @@ export function WishlistPage() {
           </button>
         </form>
       )}
+      {list.items.length > 0 && (
+        <div className="page-toolbar">
+          <div className="segmented" role="group" aria-label={t.purchaseFilter}>
+            <button
+              className={filter === 'all' ? 'active' : ''}
+              aria-pressed={filter === 'all'}
+              onClick={() => setFilter('all')}
+            >
+              {t.filterAll}
+            </button>
+            <button
+              className={filter === 'unpurchased' ? 'active' : ''}
+              aria-pressed={filter === 'unpurchased'}
+              onClick={() => setFilter('unpurchased')}
+            >
+              {t.filterUnpurchased}
+            </button>
+            <button
+              className={filter === 'purchased' ? 'active' : ''}
+              aria-pressed={filter === 'purchased'}
+              onClick={() => setFilter('purchased')}
+            >
+              {t.filterPurchased}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="items-panel">
         {list.items.length ? (
-          list.items.map((item) => (
-            <ItemRow
-              key={item.uuid}
-              item={item}
-              owner={isOwner}
-              busy={pending !== null}
-              onPurchased={() =>
-                void action(`purchase:${item.uuid}`, () =>
-                  item.is_purchased
-                    ? markWishlistItemAsNotPurchased(uuid, { item_uuid: item.uuid })
-                    : markWishlistItemAsPurchased(uuid, { item_uuid: item.uuid }),
-                )
-              }
-              onRemove={() => removeItem(item)}
-            />
-          ))
+          visibleItems.length ? (
+            visibleItems.map((item) => (
+              <ItemRow
+                key={item.uuid}
+                item={item}
+                owner={isOwner}
+                busy={pending !== null}
+                onPurchased={() =>
+                  void action(`purchase:${item.uuid}`, () =>
+                    item.is_purchased
+                      ? markWishlistItemAsNotPurchased(uuid, { item_uuid: item.uuid })
+                      : markWishlistItemAsPurchased(uuid, { item_uuid: item.uuid }),
+                  )
+                }
+                onRemove={() => removeItem(item)}
+              />
+            ))
+          ) : (
+            <EmptyState title={t.emptyFiltered} />
+          )
         ) : (
           <EmptyState
             title={isOwner ? t.emptyItems : t.emptyPublic}

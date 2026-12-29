@@ -1172,6 +1172,275 @@ it('gives the item remove button an accessible name for the owner', async () => 
   expect(removeButton).toHaveTextContent('×');
 });
 
+it('filters wishlist items by purchase status', async () => {
+  rememberSession();
+  const items = [
+    {
+      uuid: '33333333-3333-3333-3333-333333333333',
+      wishlist_uuid: wishlistUuid,
+      name: 'Book',
+      quantity: 1,
+      measurement_unit: 'piece',
+      priority: 2,
+      is_purchased: true,
+      created_at: '2026-01-01T00:00:00Z',
+    },
+    {
+      uuid: '44444444-4444-4444-4444-444444444444',
+      wishlist_uuid: wishlistUuid,
+      name: 'Lamp',
+      quantity: 1,
+      measurement_unit: 'piece',
+      priority: 2,
+      is_purchased: false,
+      created_at: '2026-01-02T00:00:00Z',
+    },
+  ];
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Wish list',
+        items,
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Book')).resolves.toBeInTheDocument();
+  expect(screen.getByText('Lamp')).toBeInTheDocument();
+  const group = screen.getByRole('group', { name: 'Purchase status' });
+
+  fireEvent.click(within(group).getByRole('button', { name: 'Not purchased' }));
+  expect(screen.getByText('Lamp')).toBeInTheDocument();
+  expect(screen.queryByText('Book')).not.toBeInTheDocument();
+  expect(screen.getByText('2 items')).toBeInTheDocument();
+
+  fireEvent.click(within(group).getByRole('button', { name: 'Purchased' }));
+  expect(screen.getByText('Book')).toBeInTheDocument();
+  expect(screen.queryByText('Lamp')).not.toBeInTheDocument();
+
+  fireEvent.click(within(group).getByRole('button', { name: 'All' }));
+  expect(screen.getByText('Book')).toBeInTheDocument();
+  expect(screen.getByText('Lamp')).toBeInTheDocument();
+});
+
+it('shows a filter-specific empty state instead of the empty wishlist state', async () => {
+  rememberSession();
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Wish list',
+        items: [{
+          uuid: '33333333-3333-3333-3333-333333333333',
+          wishlist_uuid: wishlistUuid,
+          name: 'Lamp',
+          quantity: 1,
+          measurement_unit: 'piece',
+          priority: 2,
+          is_purchased: false,
+          created_at: '2026-01-01T00:00:00Z',
+        }],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Lamp')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Purchased' }));
+  expect(screen.getByText('No items in this filter.')).toBeInTheDocument();
+  expect(screen.queryByText('Nothing here yet. Add something you love.')).not.toBeInTheDocument();
+});
+
+it('updates the filtered list after toggling purchase status', async () => {
+  rememberSession();
+  const book = {
+    uuid: '33333333-3333-3333-3333-333333333333',
+    wishlist_uuid: wishlistUuid,
+    name: 'Book',
+    quantity: 1,
+    measurement_unit: 'piece',
+    priority: 2,
+    is_purchased: true,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const lamp = {
+    uuid: '44444444-4444-4444-4444-444444444444',
+    wishlist_uuid: wishlistUuid,
+    name: 'Lamp',
+    quantity: 1,
+    measurement_unit: 'piece',
+    priority: 2,
+    is_purchased: false,
+    created_at: '2026-01-02T00:00:00Z',
+  };
+  const items = [book, lamp];
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Wish list',
+        items,
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    if (input === `/api/wishlists/mark-item-as-purchased/${wishlistUuid}`) {
+      lamp.is_purchased = true;
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Book')).resolves.toBeInTheDocument();
+  const group = screen.getByRole('group', { name: 'Purchase status' });
+  fireEvent.click(within(group).getByRole('button', { name: 'Not purchased' }));
+  expect(screen.getByText('Lamp')).toBeInTheDocument();
+  expect(screen.queryByText('Book')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Mark purchased' }));
+  await waitFor(() => expect(screen.queryByText('Lamp')).not.toBeInTheDocument());
+  expect(screen.getByText('No items in this filter.')).toBeInTheDocument();
+
+  fireEvent.click(within(group).getByRole('button', { name: 'Purchased' }));
+  expect(screen.getByText('Book')).toBeInTheDocument();
+  expect(screen.getByText('Lamp')).toBeInTheDocument();
+});
+
+it('resets the purchase filter when switching wishlists', async () => {
+  rememberSession();
+  const secondUuid = '22222222-2222-2222-2222-222222222222';
+  const item = (uuid: string, listUuid: string, name: string, isPurchased: boolean) => ({
+    uuid,
+    wishlist_uuid: listUuid,
+    name,
+    quantity: 1,
+    measurement_unit: 'piece',
+    priority: 2,
+    is_purchased: isPurchased,
+    created_at: '2026-01-01T00:00:00Z',
+  });
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'First list',
+        items: [
+          item('33333333-3333-3333-3333-333333333333', wishlistUuid, 'Book', true),
+          item('44444444-4444-4444-4444-444444444444', wishlistUuid, 'Lamp', false),
+        ],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${secondUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: secondUuid,
+        owner_username: 'alice',
+        name: 'Second list',
+        items: [
+          item('55555555-5555-5555-5555-555555555555', secondUuid, 'Mug', true),
+          item('66666666-6666-6666-6666-666666666666', secondUuid, 'Pen', false),
+        ],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  function GoToSecond() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(`/wishlists/${secondUuid}`)}>Go to second</button>;
+  }
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+        <GoToSecond />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Lamp')).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Purchased' }));
+  expect(screen.getByText('Book')).toBeInTheDocument();
+  expect(screen.queryByText('Lamp')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Go to second' }));
+  await expect(screen.findByText('Pen')).resolves.toBeInTheDocument();
+  expect(screen.getByText('Mug')).toBeInTheDocument();
+  const secondGroup = screen.getByRole('group', { name: 'Purchase status' });
+  expect(within(secondGroup).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('hides the dashboard welcome strip while loading and when loading fails', async () => {
   rememberSession();
   let resolveList!: (response: Response) => void;
