@@ -145,7 +145,7 @@ it('denies the admin page to an authenticated non-admin without loading admin da
   expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/admin/'))).toBe(false);
 });
 
-it('reads the auth mode and activation username from the router location', async () => {
+it('reads the auth mode and activation link from the router location', async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
 
@@ -162,15 +162,113 @@ it('reads the auth mode and activation username from the router location', async
 
   render(
     <PreferencesProvider>
-      <MemoryRouter initialEntries={['/activate?username=alice']}>
+      <MemoryRouter initialEntries={['/activate?username=alice&token=token-1']}>
         <App />
       </MemoryRouter>
     </PreferencesProvider>,
   );
 
   await expect(screen.findByRole('heading', { name: 'Activate account' })).resolves.toBeInTheDocument();
-  expect(screen.getAllByLabelText('Username')[0]).toHaveValue('alice');
+  expect(screen.getByRole('button', { name: 'Activate account' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resend activation email' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('activates an account from the email link and signs in without a password', async () => {
+  const activatedUser = { username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false };
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    requests.push({ url: input, init });
+    if (input === '/api/auth/activate') {
+      return new Response(JSON.stringify({ access_token: 'access-activate', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify(activatedUser), { status: 200 });
+    }
+    if (input === '/api/wishlists/?limit=20&offset=0') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/activate?username=alice&token=token-1']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Activate account' }));
+  await expect(screen.findByRole('heading', { name: 'My wishlists' })).resolves.toBeInTheDocument();
+
+  const activateRequest = requests.find(({ url }) => url === '/api/auth/activate');
+  expect(activateRequest?.init?.method).toBe('POST');
+  expect(JSON.parse(String(activateRequest?.init?.body))).toEqual({ username: 'alice', token: 'token-1' });
+  const meRequest = requests.find(({ url }) => url === '/api/users/me');
+  expect(new Headers(meRequest?.init?.headers).get('Authorization')).toBe('Bearer access-activate');
+  expect(requests.some(({ url }) => url === '/api/auth/login')).toBe(false);
+  expect(localStorage.getItem('wbt-has-session')).toBe('1');
+});
+
+it('resends the activation link by username without asking for a password', async () => {
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input === '/api/auth/resend-activation') {
+      expect(init?.method).toBe('POST');
+      expect(JSON.parse(String(init?.body))).toEqual({ username: 'alice' });
+      return new Response(null, { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/activate?username=alice']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Check your email for an activation link.')).resolves.toBeInTheDocument();
+  expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Resend activation email' }));
+
+  await expect(screen.findByRole('status')).resolves.toHaveTextContent(
+    'If the account can receive a new activation link, it has been sent.',
+  );
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/resend-activation', expect.objectContaining({ method: 'POST' }));
+});
+
+it('asks for a username when resending an activation link without one in the link', async () => {
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input === '/api/auth/resend-activation') {
+      expect(JSON.parse(String(init?.body))).toEqual({ username: 'bob' });
+      return new Response(null, { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/activate']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Activate account' })).resolves.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'bob' } });
+  fireEvent.submit(screen.getByLabelText('Username').closest('form')!);
+
+  await expect(screen.findByRole('status')).resolves.toHaveTextContent(
+    'If the account can receive a new activation link, it has been sent.',
+  );
 });
 
 it("resets pagination and reloads when navigating to another user's page", async () => {

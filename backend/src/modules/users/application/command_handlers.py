@@ -1,14 +1,16 @@
 import datetime
+import logging
+import secrets
 
 from dishka import FromDishka
 
 from src.config import settings
 from src.modules.users.application import handler_utils
-from src.modules.users.application.access_tokens import create_access_token
 from src.modules.users.application.canonicalization import normalize_email
-from src.modules.users.application.dto import TokenPair
-from src.modules.users.application.exceptions import CodeVerificationError
-from src.modules.users.application.handler_utils import send_new_activation_code
+from src.modules.users.application.exceptions import (
+    ActivationTokenVerificationError,
+    CodeVerificationError,
+)
 from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.validation import validate_username
@@ -17,7 +19,7 @@ from src.modules.users.application.verification_codes import (
 )
 from src.modules.users.domain.commands import (
     ActivateUser,
-    ActivateUserWithCode,
+    ActivateUserWithToken,
     BootstrapAdmin,
     ChangeEmail,
     ChangePasswordWithOldPassword,
@@ -28,12 +30,18 @@ from src.modules.users.domain.commands import (
     GenerateAuthToken,
     RefreshAccessToken,
     RequestEmailChange,
-    ResendActivationCode,
+    ResendActivationToken,
     RevokeRefreshToken,
 )
-from src.modules.users.domain.exceptions import UserNotActive, UserNotFound
+from src.modules.users.domain.exceptions import (
+    UserActive,
+    UserNotActive,
+    UserNotFound,
+)
 from src.modules.users.domain.model import User
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
@@ -41,6 +49,8 @@ from src.shared.application.uow import UnitOfWork
 from src.shared.domain.commands import Command
 from src.shared.domain.username import Username, normalize_username
 from src.shared.exceptions import TokenException
+
+logger = logging.getLogger(__name__)
 
 
 def handle_create_user(
@@ -118,21 +128,14 @@ def handle_generate_auth_token(
     with uow:
         user = uow.user_repository.get_active_user(command.username)
         password_manager.assert_passwords_match(command.password, user.password_hash)
-        access_token = create_access_token(
-            username=user.username,
-            token_lifetime=settings.access_token_lifetime,
+        token_pair = handler_utils.issue_token_pair(
+            user=user,
+            refresh_token_service=refresh_token_service,
+            refresh_token_store=refresh_token_store,
         )
-        issued_refresh_token = refresh_token_service.issue(
-            username=user.username,
-            lifetime=settings.refresh_token_lifetime,
-        )
-        refresh_token_store.add(issued_refresh_token.record)
         uow.commit()
 
-    return TokenPair(
-        access_token=access_token,
-        refresh_token=issued_refresh_token.raw_token,
-    )
+    return token_pair
 
 
 def handle_refresh_access_token(
@@ -160,21 +163,14 @@ def handle_refresh_access_token(
         if not refresh_token_store.revoke_if_active(token_hash, revoked_at=now):
             raise TokenException("Invalid refresh token")
 
-        access_token = create_access_token(
-            username=user.username,
-            token_lifetime=settings.access_token_lifetime,
+        token_pair = handler_utils.issue_token_pair(
+            user=user,
+            refresh_token_service=refresh_token_service,
+            refresh_token_store=refresh_token_store,
         )
-        issued_refresh_token = refresh_token_service.issue(
-            username=user.username,
-            lifetime=settings.refresh_token_lifetime,
-        )
-        refresh_token_store.add(issued_refresh_token.record)
         uow.commit()
 
-    return TokenPair(
-        access_token=access_token,
-        refresh_token=issued_refresh_token.raw_token,
-    )
+    return token_pair
 
 
 def handle_revoke_refresh_token(
@@ -295,39 +291,54 @@ def handle_activate_user(command: ActivateUser, uow: FromDishka[UnitOfWork]):
         uow.commit()
 
 
-def handle_activate_user_with_code(
-    command: ActivateUserWithCode,
+def handle_activate_user_with_token(
+    command: ActivateUserWithToken,
     uow: FromDishka[UnitOfWork],
-    activation_code_storage: FromDishka[ActivationCodeStorage],
+    activation_token_storage: FromDishka[ActivationTokenStorage],
+    refresh_token_service: FromDishka[RefreshTokenService],
+    refresh_token_store: FromDishka[RefreshTokenStore],
 ):
-    with uow:
-        user = uow.user_repository.get(command.username)
-        expected_code = activation_code_storage.get_activation_code(
-            username=user.username
-        )
-        if expected_code is None or command.code != expected_code:
-            raise CodeVerificationError
+    username = normalize_username(command.username)
+    expected_token = activation_token_storage.get_activation_token(username)
+    if expected_token is None or not secrets.compare_digest(
+        command.token, expected_token
+    ):
+        raise ActivationTokenVerificationError
 
+    with uow:
+        user = uow.user_repository.get(username)
         user.activate()
+        token_pair = handler_utils.issue_token_pair(
+            user=user,
+            refresh_token_service=refresh_token_service,
+            refresh_token_store=refresh_token_store,
+        )
         uow.commit()
 
-        activation_code_storage.delete_activation_code(username=user.username)
+    try:
+        activation_token_storage.delete_activation_token(username=user.username)
+    except Exception:
+        logger.exception(
+            f"Failed to delete activation token for {user.username} after activation"
+        )
+    return token_pair
 
 
-def handle_resend_activation_code(
-    command: ResendActivationCode,
+def handle_resend_activation_token(
+    command: ResendActivationToken,
     uow: FromDishka[UnitOfWork],
     notificator: FromDishka[Notificator],
-    activation_code_storage: FromDishka[ActivationCodeStorage],
-    password_manager: FromDishka[PasswordManager],
+    activation_token_storage: FromDishka[ActivationTokenStorage],
 ):
     with uow:
-        user = uow.user_repository.get_inactive_user(command.username)
-    password_manager.assert_passwords_match(command.password, user.password_hash)
+        try:
+            user = uow.user_repository.get_inactive_user(command.username)
+        except (UserNotFound, UserActive):
+            return
 
-    send_new_activation_code(
+    handler_utils.send_new_activation_token(
         user=user,
-        activation_code_storage=activation_code_storage,
+        activation_token_storage=activation_token_storage,
         notificator=notificator,
     )
 
@@ -353,13 +364,13 @@ USER_COMMAND_HANDLERS: dict[type[Command], callable] = {
     GenerateAuthToken: handle_generate_auth_token,
     RefreshAccessToken: handle_refresh_access_token,
     RevokeRefreshToken: handle_revoke_refresh_token,
-    ActivateUserWithCode: handle_activate_user_with_code,
+    ActivateUserWithToken: handle_activate_user_with_token,
     ChangePasswordWithoutOldPassword: handle_change_password_without_old_password,
     ChangePasswordWithOldPassword: handle_change_password_with_old_password,
     ChangeEmail: handle_change_user_email,
     RequestEmailChange: handle_request_email_change,
     ConfirmEmailChange: handle_confirm_email_change,
     ActivateUser: handle_activate_user,
-    ResendActivationCode: handle_resend_activation_code,
+    ResendActivationToken: handle_resend_activation_token,
     DeactivateUser: handle_deactivate_user,
 }

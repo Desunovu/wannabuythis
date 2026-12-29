@@ -4,6 +4,7 @@ import logging
 import pytest
 
 from src.modules.users.application.exceptions import (
+    ActivationTokenVerificationError,
     CodeVerificationError,
     PasswordValidationError,
     PasswordVerificationError,
@@ -11,11 +12,11 @@ from src.modules.users.application.exceptions import (
 from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.verification_codes import (
-    generate_verification_code,
+    generate_activation_token,
 )
 from src.modules.users.domain.commands import (
     ActivateUser,
-    ActivateUserWithCode,
+    ActivateUserWithToken,
     BootstrapAdmin,
     ChangeEmail,
     ChangePasswordWithOldPassword,
@@ -26,12 +27,11 @@ from src.modules.users.domain.commands import (
     GenerateAuthToken,
     RefreshAccessToken,
     RequestEmailChange,
-    ResendActivationCode,
+    ResendActivationToken,
     RevokeRefreshToken,
 )
 from src.modules.users.domain.exceptions import (
     SuperuserCannotBeDeactivated,
-    UserActive,
     UserAlreadyActive,
     UserAlreadyDeactivated,
     UserEmailExists,
@@ -844,36 +844,69 @@ class TestActivateUser:
             mediator.handle(ActivateUser(username=activated_user.username))
 
 
-class TestActivateUserWithCode:
+class TestActivateUserWithToken:
     @staticmethod
-    def _create_code(user, activation_code_storage):
-        code = generate_verification_code()
-        activation_code_storage.save_activation_code(username=user.username, code=code)
-        return code
+    def _create_token(user, activation_token_storage):
+        token = generate_activation_token()
+        activation_token_storage.save_activation_token(
+            username=user.username, token=token
+        )
+        return token
 
-    def test_activate_user_with_code(
+    def test_activate_user_with_token(
         self,
         mediator,
         uow,
         deactivated_user,
-        activation_code_storage,
+        activation_token_storage,
+        refresh_token_store,
     ):
         uow.user_repository.add(deactivated_user)
-        code = self._create_code(deactivated_user, activation_code_storage)
+        token = self._create_token(deactivated_user, activation_token_storage)
 
-        mediator.handle(
-            ActivateUserWithCode(username=deactivated_user.username, code=code)
+        token_pair = mediator.handle(
+            ActivateUserWithToken(username=deactivated_user.username, token=token)
         )
 
         assert deactivated_user.is_active
+        assert token_pair.access_token
+        stored_refresh_token = refresh_token_store.get_by_hash(
+            RefreshTokenService.hash_token(token_pair.refresh_token)
+        )
+        assert stored_refresh_token is not None
+        assert stored_refresh_token.username == deactivated_user.username
+        assert (
+            activation_token_storage.get_activation_token(deactivated_user.username)
+            is None
+        )
 
-    def test_wrong_code(self, mediator, uow, deactivated_user):
+    def test_activation_succeeds_when_token_cleanup_fails(
+        self,
+        mediator,
+        uow,
+        deactivated_user,
+        activation_token_storage,
+    ):
         uow.user_repository.add(deactivated_user)
-        code = "wrong-token"
+        token = self._create_token(deactivated_user, activation_token_storage)
+        activation_token_storage.delete_error = RuntimeError("storage unavailable")
 
-        with pytest.raises(CodeVerificationError):
+        token_pair = mediator.handle(
+            ActivateUserWithToken(username=deactivated_user.username, token=token)
+        )
+
+        assert deactivated_user.is_active
+        assert token_pair.access_token
+        assert token_pair.refresh_token
+
+    def test_wrong_token(self, mediator, uow, deactivated_user):
+        uow.user_repository.add(deactivated_user)
+
+        with pytest.raises(ActivationTokenVerificationError):
             mediator.handle(
-                ActivateUserWithCode(username=deactivated_user.username, code=code)
+                ActivateUserWithToken(
+                    username=deactivated_user.username, token="wrong-token"
+                )
             )
 
     def test_already_active_user(
@@ -881,62 +914,73 @@ class TestActivateUserWithCode:
         mediator,
         uow,
         activated_user,
-        valid_password,
-        activation_code_storage,
+        activation_token_storage,
     ):
         uow.user_repository.add(activated_user)
-        code = self._create_code(activated_user, activation_code_storage)
+        token = self._create_token(activated_user, activation_token_storage)
 
         with pytest.raises(UserAlreadyActive):
             mediator.handle(
-                ActivateUserWithCode(username=activated_user.username, code=code)
+                ActivateUserWithToken(username=activated_user.username, token=token)
             )
 
 
-class TestResendActivationCode:
-    def test_resend_activation_code(
-        self, caplog, mediator, uow, deactivated_user, valid_password
+class TestResendActivationToken:
+    def test_resend_activation_token(
+        self,
+        caplog,
+        mediator,
+        uow,
+        deactivated_user,
+        activation_token_storage,
     ):
         caplog.set_level(logging.INFO)
         uow.user_repository.add(deactivated_user)
 
-        command = ResendActivationCode(
-            username=deactivated_user.username, password=valid_password
-        )
-        mediator.handle(command)
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
 
         assert deactivated_user.email in caplog.text
-
-    def test_resend_activation_code_non_existing_user(
-        self, mediator, uow, valid_password
-    ):
-        command = ResendActivationCode(
-            username="non-existing-user", password=valid_password
+        token = activation_token_storage.get_activation_token(deactivated_user.username)
+        assert token is not None
+        assert (
+            f"/activate?username={deactivated_user.username}&token={token}"
+            in caplog.text
         )
-        with pytest.raises(UserNotFound):
-            mediator.handle(command)
 
-    def test_resend_activation_code_wrong_password(
-        self, mediator, uow, deactivated_user
+    def test_resend_activation_token_replaces_previous_token(
+        self, mediator, uow, deactivated_user, activation_token_storage
     ):
         uow.user_repository.add(deactivated_user)
-
-        command = ResendActivationCode(
-            username=deactivated_user.username, password="wrong-password"
+        activation_token_storage.save_activation_token(
+            username=deactivated_user.username, token="old-token"
         )
-        with pytest.raises(PasswordVerificationError):
-            mediator.handle(command)
 
-    def test_resend_activation_code_already_active(
-        self, mediator, uow, activated_user, valid_password
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
+
+        token = activation_token_storage.get_activation_token(deactivated_user.username)
+        assert token is not None
+        assert token != "old-token"
+
+    def test_resend_activation_token_non_existing_user(self, caplog, mediator):
+        caplog.set_level(logging.INFO)
+
+        mediator.handle(ResendActivationToken(username="non-existing-user"))
+
+        assert "Fake email notificator" not in caplog.text
+
+    def test_resend_activation_token_already_active(
+        self, caplog, mediator, uow, activated_user, activation_token_storage
     ):
+        caplog.set_level(logging.INFO)
         uow.user_repository.add(activated_user)
 
-        command = ResendActivationCode(
-            username=activated_user.username, password=valid_password
+        mediator.handle(ResendActivationToken(username=activated_user.username))
+
+        assert "Fake email notificator" not in caplog.text
+        assert (
+            activation_token_storage.get_activation_token(activated_user.username)
+            is None
         )
-        with pytest.raises(UserActive):
-            mediator.handle(command)
 
 
 class TestDeactivateUser:

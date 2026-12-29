@@ -2,13 +2,15 @@ from dishka import Provider, Scope, provide
 from fakeredis import FakeRedis
 
 from src.config import settings
-from src.infrastructure.cache.redis.activation_code_storage import (
-    RedisActivationCodeStorage,
+from src.infrastructure.cache.redis.activation_token_storage import (
+    RedisActivationTokenStorage,
 )
 from src.infrastructure.cache.redis.email_change_code_storage import (
     RedisEmailChangeCodeStorage,
 )
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from tests.fakes import FakeEmailNotificator
@@ -16,10 +18,10 @@ from tests.fakes import FakeEmailNotificator
 
 class IntegrationTestInfrastructureProvider(Provider):
     @provide(scope=Scope.APP)
-    def get_activation_code_storage(self) -> ActivationCodeStorage:
-        return RedisActivationCodeStorage(
+    def get_activation_token_storage(self) -> ActivationTokenStorage:
+        return RedisActivationTokenStorage(
             redis_client=FakeRedis(),
-            activation_code_lifetime=settings.activation_code_lifetime,
+            activation_token_lifetime=settings.activation_token_lifetime,
         )
 
     @provide(scope=Scope.APP)

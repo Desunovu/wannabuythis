@@ -4,13 +4,15 @@ from starlette.requests import Request
 from src.config import settings
 from src.modules.users.application.refresh_token_service import RefreshTokenService
 from src.modules.users.application.verification_codes import (
-    generate_verification_code,
+    generate_activation_token,
 )
 from src.modules.users.entrypoints.fastapi.auth_router import (
     REFRESH_COOKIE_NAME,
     _refresh_cookie_path,
 )
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from tests.integration.helpers import app_refresh_token_store
 
@@ -123,12 +125,12 @@ class TestFastAPIUsersAdminRoutes:
 
 class TestFastAPIUsersAuthRoutes:
     @staticmethod
-    def _create_code(client, user):
+    def _create_token(client, user):
         container = client.app.state.dishka_container
-        storage = container.get(ActivationCodeStorage)
-        code = generate_verification_code()
-        storage.save_activation_code(username=user.username, code=code)
-        return code
+        storage = container.get(ActivationTokenStorage)
+        token = generate_activation_token()
+        storage.save_activation_token(username=user.username, token=token)
+        return token
 
     def test_register(self, client, valid_password):
         form_data = {
@@ -250,40 +252,70 @@ class TestFastAPIUsersAuthRoutes:
         assert response.status_code == 401
 
     def test_activate(self, client_with_deactivated_user, deactivated_user):
-        code = self._create_code(
+        token = self._create_token(
             client=client_with_deactivated_user,
             user=deactivated_user,
         )
-        body = {"username": deactivated_user.username, "code": code}
+        body = {"username": deactivated_user.username, "token": token}
         response = client_with_deactivated_user.post(url=AUTH_ACTIVATE_URL, json=body)
         assert response.status_code == 200
+        token_pair = response.json()
+        assert set(token_pair) == {"access_token", "token_type"}
+        assert token_pair["access_token"]
+        assert token_pair["token_type"] == "bearer"
+        assert response.cookies.get(REFRESH_COOKIE_NAME)
 
-    def test_activate_with_wrong_code(
+        me_response = client_with_deactivated_user.get(
+            GET_CURRENT_USER_URL,
+            headers={"Authorization": f"Bearer {token_pair['access_token']}"},
+        )
+        assert me_response.status_code == 200
+
+    def test_activate_with_wrong_token(
         self, client_with_deactivated_user, deactivated_user
     ):
-        body = {"username": deactivated_user.username, "code": "00000000"}
+        body = {"username": deactivated_user.username, "token": "wrong-token"}
         response = client_with_deactivated_user.post(url=AUTH_ACTIVATE_URL, json=body)
         assert response.status_code == 401
 
-    def test_activation_code_is_single_use(
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"username": "alice"},
+            {"username": "alice", "token": ""},
+        ],
+    )
+    def test_activate_rejects_invalid_body(self, client, body):
+        response = client.post(url=AUTH_ACTIVATE_URL, json=body)
+        assert response.status_code == 422
+
+    def test_activation_token_is_single_use(
         self, client_with_deactivated_user, deactivated_user
     ):
-        code = self._create_code(
+        token = self._create_token(
             client=client_with_deactivated_user,
             user=deactivated_user,
         )
-        body = {"username": deactivated_user.username, "code": code}
+        body = {"username": deactivated_user.username, "token": token}
         first = client_with_deactivated_user.post(url=AUTH_ACTIVATE_URL, json=body)
         second = client_with_deactivated_user.post(url=AUTH_ACTIVATE_URL, json=body)
         assert first.status_code == 200
         assert second.status_code == 401
 
     def test_resend_activation_link(
-        self, client_with_deactivated_user, deactivated_user, valid_password
+        self, client_with_deactivated_user, deactivated_user
     ):
-        body = {"username": deactivated_user.username, "password": valid_password}
+        body = {"username": deactivated_user.username}
         response = client_with_deactivated_user.post(
             url=AUTH_RESEND_ACTIVATION_URL, json=body
+        )
+        assert response.status_code == 200
+
+    def test_resend_activation_link_is_neutral_for_unknown_user(
+        self, client_with_deactivated_user
+    ):
+        response = client_with_deactivated_user.post(
+            url=AUTH_RESEND_ACTIVATION_URL, json={"username": "unknown-user"}
         )
         assert response.status_code == 200
 

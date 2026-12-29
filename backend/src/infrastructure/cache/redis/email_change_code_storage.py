@@ -1,7 +1,7 @@
 import json
 from datetime import timedelta
 
-from src.infrastructure.cache.redis.activation_code_storage import RedisClient
+from src.infrastructure.cache.redis.activation_token_storage import RedisClient
 from src.modules.users.ports.email_change_code_storage import (
     EmailChangeCodeStorage,
     PendingEmailChange,

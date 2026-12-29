@@ -26,7 +26,7 @@ The backend is a modular monolith: `users` and `wishlists` each own a business a
 
 ORM models live beside their owning modules and are mapped to plain dataclass aggregates explicitly. This keeps domain objects independent of SQLAlchemy, at the cost of manual mapping code and duplicated field declarations.
 
-Ports are reserved for dependencies that need different implementations across environments, such as Redis-backed activation-code storage and its in-memory test fake. Stable library code is called directly instead of being wrapped only to make tests mock it.
+Ports are reserved for dependencies that need different implementations across environments, such as Redis-backed activation-token storage and its in-memory test fake. Stable library code is called directly instead of being wrapped only to make tests mock it.
 
 ## Frontend and API contract
 

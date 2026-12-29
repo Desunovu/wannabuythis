@@ -23,14 +23,13 @@ class AdminUserResponse(BaseModel):
     is_superuser: bool
 
 
-class ResendActivationCodeRequest(BaseModel):
+class ResendActivationRequest(BaseModel):
     username: str
-    password: str
 
 
-class ActivateUserWithCodeRequest(BaseModel):
+class ActivateUserRequest(BaseModel):
     username: str
-    code: str = Field(pattern=r"^\d{8}$")
+    token: str = Field(min_length=1)
 
 
 class ChangePasswordByUserRequest(BaseModel):

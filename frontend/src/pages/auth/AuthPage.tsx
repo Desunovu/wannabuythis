@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { errorMessage, rememberSession, setAccessToken } from '../../api/client';
-import { getMe, login, register } from '../../api/endpoints';
+import { errorMessage } from '../../api/client';
+import { login, register } from '../../api/endpoints';
 import { Field, Notice } from '../../components/ui';
+import { startSession } from '../../app/startSession';
 import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
 
@@ -16,28 +17,22 @@ export function AuthPage() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
   const sessionExpired = (location.state as { notice?: string } | null)?.notice === 'sessionExpired';
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
     setError('');
-    setInfo('');
     const data = new FormData(event.currentTarget);
     const username = String(data.get('username') || '');
     const password = String(data.get('password') || '');
     try {
       if (mode === 'register') {
         await register({ username, email: String(data.get('email') || ''), password });
-        setInfo(t.activationSent);
         navigate(`/activate?username=${encodeURIComponent(username)}`);
       } else {
         const pair = await login({ username, password });
-        setAccessToken(pair.access_token);
-        rememberSession();
-        const user = await getMe();
-        setSession({ user, accessToken: pair.access_token });
+        setSession(await startSession(pair.access_token));
         navigate('/');
       }
     } catch (e) {
@@ -92,7 +87,6 @@ export function AuthPage() {
           />
           {sessionExpired && !error && <Notice>{t.sessionExpired}</Notice>}
           {error && <Notice>{error}</Notice>}
-          {info && <Notice kind="success">{info}</Notice>}
           <button className="button primary full" disabled={busy}>
             {busy ? t.loading : mode === 'login' ? t.login : t.register}
             <span>→</span>

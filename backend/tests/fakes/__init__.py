@@ -1,5 +1,5 @@
 from tests.fakes.code_storage import (
-    FakeActivationCodeStorage,
+    FakeActivationTokenStorage,
     FakeEmailChangeCodeStorage,
 )
 from tests.fakes.notificator import FakeEmailNotificator
@@ -9,7 +9,7 @@ from tests.fakes.user_repository import FakeUserRepository
 from tests.fakes.wishlist_repository import FakeWishlistRepository
 
 __all__ = [
-    "FakeActivationCodeStorage",
+    "FakeActivationTokenStorage",
     "FakeEmailChangeCodeStorage",
     "FakeEmailNotificator",
     "FakeRefreshTokenStore",

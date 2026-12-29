@@ -1,6 +1,11 @@
 from src.shared.exceptions import ValidationException, VerificationException
 
 
+class ActivationTokenVerificationError(VerificationException):
+    def __init__(self, error_message: str = "Activation token does not match"):
+        super().__init__(error_message)
+
+
 class CodeVerificationError(VerificationException):
     def __init__(self, error_message: str = "Code does not match"):
         super().__init__(error_message)

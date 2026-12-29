@@ -41,15 +41,14 @@ class ActivateUser(Command):
 
 
 @dataclass(frozen=True)
-class ActivateUserWithCode(Command):
+class ActivateUserWithToken(Command):
     username: str
-    code: str
+    token: str
 
 
 @dataclass(frozen=True)
-class ResendActivationCode(Command):
+class ResendActivationToken(Command):
     username: str
-    password: str
 
 
 @dataclass(frozen=True)

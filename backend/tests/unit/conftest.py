@@ -1,6 +1,8 @@
 import pytest
 
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.mediator import Mediator
@@ -37,8 +39,8 @@ def refresh_token_store(unit_test_request_container) -> RefreshTokenStore:
 
 
 @pytest.fixture
-def activation_code_storage(unit_test_container) -> ActivationCodeStorage:
-    return unit_test_container.get(ActivationCodeStorage)
+def activation_token_storage(unit_test_container) -> ActivationTokenStorage:
+    return unit_test_container.get(ActivationTokenStorage)
 
 
 @pytest.fixture

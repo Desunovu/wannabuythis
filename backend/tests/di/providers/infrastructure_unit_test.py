@@ -1,12 +1,14 @@
 from dishka import Provider, Scope, provide
 
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.uow import UnitOfWork
 from tests.fakes import (
-    FakeActivationCodeStorage,
+    FakeActivationTokenStorage,
     FakeEmailChangeCodeStorage,
     FakeEmailNotificator,
     FakeRefreshTokenStore,
@@ -24,8 +26,8 @@ class UnitTestInfrastructureProvider(Provider):
         return FakeRefreshTokenStore()
 
     @provide(scope=Scope.APP)
-    def get_activation_code_storage(self) -> ActivationCodeStorage:
-        return FakeActivationCodeStorage()
+    def get_activation_token_storage(self) -> ActivationTokenStorage:
+        return FakeActivationTokenStorage()
 
     @provide(scope=Scope.APP)
     def get_email_change_code_storage(self) -> EmailChangeCodeStorage:

@@ -1,22 +1,27 @@
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.email_change_code_storage import (
     EmailChangeCodeStorage,
     PendingEmailChange,
 )
 
 
-class FakeActivationCodeStorage(ActivationCodeStorage):
+class FakeActivationTokenStorage(ActivationTokenStorage):
     def __init__(self):
-        self._activation_codes: dict[str, str] = {}
+        self._activation_tokens: dict[str, str] = {}
+        self.delete_error: Exception | None = None
 
-    def get_activation_code(self, username: str) -> None | str:
-        return self._activation_codes.get(username)
+    def get_activation_token(self, username: str) -> None | str:
+        return self._activation_tokens.get(username)
 
-    def save_activation_code(self, username: str, code: str) -> None:
-        self._activation_codes[username] = code
+    def save_activation_token(self, username: str, token: str) -> None:
+        self._activation_tokens[username] = token
 
-    def delete_activation_code(self, username: str) -> None:
-        self._activation_codes.pop(username, None)
+    def delete_activation_token(self, username: str) -> None:
+        if self.delete_error is not None:
+            raise self.delete_error
+        self._activation_tokens.pop(username, None)
 
 
 class FakeEmailChangeCodeStorage(EmailChangeCodeStorage):

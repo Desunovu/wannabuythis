@@ -3,8 +3,8 @@ from dishka import Provider, Scope, provide
 from sqlalchemy.orm import Session
 
 from src.config import settings
-from src.infrastructure.cache.redis.activation_code_storage import (
-    RedisActivationCodeStorage,
+from src.infrastructure.cache.redis.activation_token_storage import (
+    RedisActivationTokenStorage,
 )
 from src.infrastructure.cache.redis.email_change_code_storage import (
     RedisEmailChangeCodeStorage,
@@ -15,7 +15,7 @@ from src.modules.users.adapters.sqlalchemy.refresh_token_store import (
     SQLAlchemyRefreshTokenStore,
 )
 from src.modules.users.application.password_manager import PasswordManager
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import ActivationTokenStorage
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
@@ -40,17 +40,17 @@ class InfrastructureProvider(Provider):
         return redis.Redis(
             host=settings.redis_host,
             port=settings.redis_port,
-            db=settings.redis_activation_codes_db,
+            db=settings.redis_activation_tokens_db,
             password=settings.redis_password,
         )
 
     @provide(scope=Scope.APP)
-    def get_activation_code_storage(
+    def get_activation_token_storage(
         self, redis_client: redis.Redis
-    ) -> ActivationCodeStorage:
-        return RedisActivationCodeStorage(
+    ) -> ActivationTokenStorage:
+        return RedisActivationTokenStorage(
             redis_client=redis_client,
-            activation_code_lifetime=settings.activation_code_lifetime,
+            activation_token_lifetime=settings.activation_token_lifetime,
         )
 
     @provide(scope=Scope.APP)

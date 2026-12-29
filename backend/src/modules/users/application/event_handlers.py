@@ -1,6 +1,6 @@
 from dishka import FromDishka
 
-from src.modules.users.application.handler_utils import send_new_activation_code
+from src.modules.users.application.handler_utils import send_new_activation_token
 from src.modules.users.domain.events import (
     EmailChanged,
     PasswordChanged,
@@ -8,7 +8,9 @@ from src.modules.users.domain.events import (
     UserCreated,
     UserDeactivated,
 )
-from src.modules.users.ports.activation_code_storage import ActivationCodeStorage
+from src.modules.users.ports.activation_token_storage import (
+    ActivationTokenStorage,
+)
 from src.modules.users.ports.notificator import Notificator
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.events import DomainEvent
@@ -18,14 +20,14 @@ def handle_user_created(
     event: UserCreated,
     uow: FromDishka[UnitOfWork],
     notificator: FromDishka[Notificator],
-    activation_code_storage: FromDishka[ActivationCodeStorage],
+    activation_token_storage: FromDishka[ActivationTokenStorage],
 ):
     with uow:
         user = uow.user_repository.get_readonly(event.username)
     if user is not None and not user.is_active:
-        send_new_activation_code(
+        send_new_activation_token(
             user=user,
-            activation_code_storage=activation_code_storage,
+            activation_token_storage=activation_token_storage,
             notificator=notificator,
         )
 

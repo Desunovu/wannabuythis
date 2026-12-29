@@ -183,8 +183,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resend Activation Code */
-        post: operations["auth_resend_activation_code"];
+        /** Resend Activation */
+        post: operations["auth_resend_activation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -528,12 +528,12 @@ export interface components {
             /** Token Type */
             token_type: string;
         };
-        /** ActivateUserWithCodeRequest */
-        ActivateUserWithCodeRequest: {
+        /** ActivateUserRequest */
+        ActivateUserRequest: {
             /** Username */
             username: string;
-            /** Code */
-            code: string;
+            /** Token */
+            token: string;
         };
         /** AddWishlistItemRequest */
         AddWishlistItemRequest: {
@@ -648,12 +648,10 @@ export interface components {
              */
             item_uuid: string;
         };
-        /** ResendActivationCodeRequest */
-        ResendActivationCodeRequest: {
+        /** ResendActivationRequest */
+        ResendActivationRequest: {
             /** Username */
             username: string;
-            /** Password */
-            password: string;
         };
         /** SetWishlistItemStatusRequest */
         SetWishlistItemStatusRequest: {
@@ -1044,7 +1042,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ActivateUserWithCodeRequest"];
+                "application/json": components["schemas"]["ActivateUserRequest"];
             };
         };
         responses: {
@@ -1054,7 +1052,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AccessTokenResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1068,7 +1066,7 @@ export interface operations {
             };
         };
     };
-    auth_resend_activation_code: {
+    auth_resend_activation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1077,7 +1075,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResendActivationCodeRequest"];
+                "application/json": components["schemas"]["ResendActivationRequest"];
             };
         };
         responses: {

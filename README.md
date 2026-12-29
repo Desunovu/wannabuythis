@@ -10,7 +10,7 @@ A self-hosted wishlist app for organizing items by occasion. Users create privat
 
 ## Architecture
 
-The frontend is React, TypeScript, and Vite. The backend is FastAPI with SQLAlchemy; PostgreSQL stores application data, while Redis supports verification codes and rate limiting. Traefik routes browser traffic and `/api/*` requests. Backend modules use a modular-monolith structure, and the frontend API types are generated from OpenAPI. See [the architecture notes](docs/architecture.md) for the request flow and trade-offs.
+The frontend is React, TypeScript, and Vite. The backend is FastAPI with SQLAlchemy; PostgreSQL stores application data, while Redis supports activation tokens, verification codes, and rate limiting. Traefik routes browser traffic and `/api/*` requests. Backend modules use a modular-monolith structure, and the frontend API types are generated from OpenAPI. See [the architecture notes](docs/architecture.md) for the request flow and trade-offs.
 
 ## Run locally
 
@@ -31,7 +31,7 @@ The command creates a `devadmin` account and the requested `devuserNN` accounts,
 
 ## Production deployment
 
-Copy `.env.example` to `.env`, replace its template values, set a random `SECRET_KEY` of at least 32 characters and a strong `POSTGRES_PASSWORD`, and configure `SMTP_*` so the app can send account confirmation emails. Start the HTTP deployment:
+Copy `.env.example` to `.env`, replace its template values, set a random `SECRET_KEY` of at least 32 characters, a strong `POSTGRES_PASSWORD`, and `BASE_URL` to the public URL of the frontend (for example `https://wishlist.example.com`), and configure `SMTP_*` so the app can send account activation emails. Start the HTTP deployment:
 
 ```bash
 docker compose up -d

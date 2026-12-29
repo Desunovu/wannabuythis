@@ -54,11 +54,11 @@ export function logout(): Promise<void> {
   return command('/auth/logout', { method: 'POST' });
 }
 
-export function activate(body: Schema['ActivateUserWithCodeRequest']): Promise<void> {
-  return command('/auth/activate', send('POST', body));
+export function activate(body: Schema['ActivateUserRequest']): Promise<AccessToken> {
+  return request<AccessToken>('/auth/activate', send('POST', body));
 }
 
-export function resendActivation(body: Schema['ResendActivationCodeRequest']): Promise<void> {
+export function resendActivation(body: Schema['ResendActivationRequest']): Promise<void> {
   return command('/auth/resend-activation', send('POST', body));
 }
 

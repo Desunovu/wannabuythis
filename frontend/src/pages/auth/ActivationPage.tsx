@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { errorMessage, rememberSession, setAccessToken } from '../../api/client';
-import { activate, getMe, login, resendActivation } from '../../api/endpoints';
+import { errorMessage } from '../../api/client';
+import { activate, resendActivation } from '../../api/endpoints';
 import { Field, Notice } from '../../components/ui';
 import { usePending } from '../../hooks/usePending';
+import { startSession } from '../../app/startSession';
 import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
 
@@ -15,24 +16,33 @@ export function ActivationPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, run] = usePending();
-  const initialUser = new URLSearchParams(location.search).get('username') || '';
+  const params = new URLSearchParams(location.search);
+  const username = params.get('username') || '';
+  const token = params.get('token') || '';
+  const canActivate = Boolean(username && token);
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const activateAccount = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const username = String(data.get('username'));
-    const password = String(data.get('password'));
-    const code = String(data.get('code'));
-    void run('submit', async () => {
+    void run('activate', async () => {
       setError('');
+      setNotice('');
       try {
-        await activate({ username, code });
-        const pair = await login({ username, password });
-        setAccessToken(pair.access_token);
-        rememberSession();
-        const user = await getMe();
-        setSession({ user, accessToken: pair.access_token });
-        navigate('/');
+        const pair = await activate({ username, token });
+        setSession(await startSession(pair.access_token));
+        navigate('/', { replace: true });
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    });
+  };
+
+  const resendFor = (resendUsername: string) => {
+    void run('resend', async () => {
+      setError('');
+      setNotice('');
+      try {
+        await resendActivation({ username: resendUsername });
+        setNotice(t.resendSuccess);
       } catch (e) {
         setError(errorMessage(e));
       }
@@ -42,17 +52,7 @@ export function ActivationPage() {
   const resend = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const username = String(data.get('username'));
-    const password = String(data.get('password'));
-    void run('resend', async () => {
-      setError('');
-      try {
-        await resendActivation({ username, password });
-        setNotice(t.resendSuccess);
-      } catch (e) {
-        setError(errorMessage(e));
-      }
-    });
+    resendFor(username || String(data.get('username') || ''));
   };
 
   return (
@@ -63,33 +63,35 @@ export function ActivationPage() {
       <section className="form-card">
         <p className="eyebrow">{t.activateAccount}</p>
         <h1>{t.activateAccount}</h1>
-        <p className="muted">{t.activationHint}</p>
-        <form className="form-stack" onSubmit={(e) => void submit(e)}>
-          <Field label={t.username} name="username" defaultValue={initialUser} required />
-          <Field label={t.password} name="password" type="password" required />
-          <Field
-            label={t.activationCode}
-            name="code"
-            required
-            inputMode="numeric"
-            pattern="\d{8}"
-            maxLength={8}
-          />
-          {error && <Notice>{error}</Notice>}
-          <button className="button primary full" disabled={pending !== null}>
-            {pending === 'submit' ? t.loading : t.activate}
-          </button>
-        </form>
-        <hr />
-        <p className="eyebrow">{t.forgotActivation}</p>
-        <form className="form-stack" onSubmit={(e) => void resend(e)}>
-          <Field label={t.username} name="username" defaultValue={initialUser} required />
-          <Field label={t.password} name="password" type="password" required />
-          {notice && <Notice kind="success">{notice}</Notice>}
-          <button className="button secondary full" disabled={pending !== null}>
-            {pending === 'resend' ? t.loading : t.resend}
-          </button>
-        </form>
+        <p className="muted">{canActivate ? t.activationHint : t.activationSent}</p>
+        {canActivate && (
+          <form className="form-stack" onSubmit={activateAccount}>
+            <button className="button primary full" disabled={pending !== null}>
+              {pending === 'activate' ? t.loading : t.activate}
+            </button>
+          </form>
+        )}
+        {error && <Notice>{error}</Notice>}
+        {notice && <Notice kind="success">{notice}</Notice>}
+        <div className="form-foot">
+          {username ? (
+            <button
+              type="button"
+              className="link-button"
+              disabled={pending !== null}
+              onClick={() => resendFor(username)}
+            >
+              {pending === 'resend' ? t.loading : t.resend}
+            </button>
+          ) : (
+            <form className="resend-form" onSubmit={resend}>
+              <Field label={t.username} name="username" required autoComplete="username" />
+              <button className="link-button" disabled={pending !== null}>
+                {pending === 'resend' ? t.loading : t.resend}
+              </button>
+            </form>
+          )}
+        </div>
       </section>
     </div>
   );

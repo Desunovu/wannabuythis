@@ -63,8 +63,8 @@ class Settings(BaseSettings):
 
     # Application
     base_url: str = Field(
-        default="http://localhost:8000",
-        description="Base URL of the application",
+        default="http://localhost",
+        description="Public base URL of the frontend application",
     )
 
     # CORS
@@ -102,11 +102,11 @@ class Settings(BaseSettings):
     # Redis configuration
     redis_host: str = Field(default="localhost", description="Redis host")
     redis_port: int = Field(default=6379, description="Redis port")
-    redis_activation_codes_db: int = Field(
+    redis_activation_tokens_db: int = Field(
         default=0,
         ge=0,
         le=15,
-        description="Redis activation codes database",
+        description="Redis activation tokens database",
     )
     redis_password: str | None = Field(default=None, description="Redis password")
 
@@ -199,8 +199,8 @@ class Settings(BaseSettings):
         return datetime.timedelta(days=self.refresh_token_lifetime_in_days)
 
     @property
-    def activation_code_lifetime(self) -> datetime.timedelta:
-        """Get activation code lifetime as timedelta."""
+    def activation_token_lifetime(self) -> datetime.timedelta:
+        """Get activation token lifetime as timedelta."""
         return datetime.timedelta(hours=self.activation_token_lifetime_in_hours)
 
     @property

@@ -80,6 +80,22 @@ describe('auth endpoints', () => {
     expect(new Headers(init?.headers).get('Content-Type')).toBeNull();
   });
 
+  it('activates an account with a token and returns the token pair', async () => {
+    const tokens = { access_token: 'access', token_type: 'bearer' };
+    const fetchMock = stubFetch(tokens);
+    await expect(activate({ username: 'alice', token: 'activation-token' })).resolves.toEqual(tokens);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/auth/activate');
+    expect(init?.method).toBe('POST');
+    expect(init?.credentials).toBe('same-origin');
+    expect(typeof init?.body).toBe('string');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      username: 'alice',
+      token: 'activation-token',
+    });
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+  });
+
   it('loads the current user', async () => {
     const user = { username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false };
     const fetchMock = stubFetch(user);
@@ -99,18 +115,11 @@ describe('command endpoints', () => {
   }> = [
     { name: 'logout', call: () => logout(), method: 'POST', path: '/api/auth/logout' },
     {
-      name: 'activate',
-      call: () => activate({ username: 'alice', code: '12345678' }),
-      method: 'POST',
-      path: '/api/auth/activate',
-      body: { username: 'alice', code: '12345678' },
-    },
-    {
       name: 'resendActivation',
-      call: () => resendActivation({ username: 'alice', password: 'secret' }),
+      call: () => resendActivation({ username: 'alice' }),
       method: 'POST',
       path: '/api/auth/resend-activation',
-      body: { username: 'alice', password: 'secret' },
+      body: { username: 'alice' },
     },
     {
       name: 'changePassword',

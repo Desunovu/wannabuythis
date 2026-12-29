@@ -87,7 +87,7 @@ export function ProfilePage() {
           >
             <p className="muted">{t.emailConfirm}</p>
             <Field
-              label={t.activationCode}
+              label={t.verificationCode}
               name="code"
               required
               inputMode="numeric"
