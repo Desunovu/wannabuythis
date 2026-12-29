@@ -22,6 +22,25 @@ import { useSession } from '../../app/useSession';
 import { usePreferences } from '../../usePreferences';
 import { ItemRow } from './ItemRow';
 
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    if (!document.execCommand('copy')) throw new Error('Copy failed');
+  } finally {
+    textarea.remove();
+  }
+}
+
 export function WishlistPage() {
   const { uuid = '' } = useParams();
   const { t, date, number, itemCount } = usePreferences();
@@ -34,6 +53,7 @@ export function WishlistPage() {
   const [loadError, setLoadError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState('');
+  const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const list = sharedWishlist ?? (loadedList?.uuid === uuid && (session || (loadedList.is_public && !loadedList.is_archived)) ? loadedList : null);
@@ -86,6 +106,7 @@ export function WishlistPage() {
   const action = (key: string, operation: () => Promise<void>) =>
     run(key, async () => {
       setError('');
+      setCopiedUuid(null);
       try {
         await operation();
         await load();
@@ -93,6 +114,19 @@ export function WishlistPage() {
         setError(errorMessage(e));
       }
     });
+
+  const copyLink = () => {
+    void run('copy', async () => {
+      setError('');
+      setCopiedUuid(null);
+      try {
+        await copyText(`${window.location.origin}/wishlists/${uuid}`);
+        setCopiedUuid(uuid);
+      } catch {
+        setError(t.copyFailed);
+      }
+    });
+  };
 
   const addItem = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -103,6 +137,7 @@ export function WishlistPage() {
     const priority = Number(data.get('priority')) as Priority;
     void run('add', async () => {
       setError('');
+      setCopiedUuid(null);
       try {
         await addWishlistItem(uuid, { name, quantity, measurement_unit: measurementUnit, priority });
         setAddOpen(false);
@@ -119,6 +154,7 @@ export function WishlistPage() {
     const newName = String(data.get('name'));
     void run('rename', async () => {
       setError('');
+      setCopiedUuid(null);
       try {
         await changeWishlistName(uuid, { new_name: newName });
         setRenameOpen(false);
@@ -177,6 +213,11 @@ export function WishlistPage() {
               >
                 {pending === 'visibility' ? t.loading : list.is_public ? t.makePrivate : t.makePublic}
               </button>
+              {list.is_public && (
+                <button className="button secondary" disabled={pending !== null} onClick={copyLink}>
+                  {pending === 'copy' ? t.loading : t.copyLink}
+                </button>
+              )}
               <button
                 className="button secondary"
                 disabled={pending !== null}
@@ -204,6 +245,7 @@ export function WishlistPage() {
         {list.is_archived && <span className="tag large archived">{t.archived}</span>}
       </div>
       {notice && <Notice>{notice}</Notice>}
+      {copiedUuid === uuid && <Notice kind="success">{t.linkCopied}</Notice>}
       {renameOpen && (
         <form className="inline-form" onSubmit={(e) => void renameList(e)}>
           <Field label={t.wishlistName} name="name" defaultValue={list.name} required maxLength={255} />

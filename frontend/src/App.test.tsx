@@ -631,10 +631,12 @@ it('lets the owner toggle visibility and archive from the wishlist page', async 
   await expect(screen.findByRole('heading', { name: 'Wish list' })).resolves.toBeInTheDocument();
   expect(screen.getByText('Private')).toBeInTheDocument();
   expect(screen.queryByText('Archived')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Make public' }));
   await expect(screen.findByRole('button', { name: 'Make private' })).resolves.toBeInTheDocument();
   expect(screen.getByText('Public')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
   expect(visibilityCalls).toBe(1);
 
   fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
@@ -832,6 +834,70 @@ it('shows a retryable error when the session cannot be restored on start', async
   expect(refreshCalls).toBe(2);
 });
 
+it('copies the public wishlist link, falls back without the Clipboard API, and reports failures', async () => {
+  rememberSession();
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+  vi.stubGlobal('navigator', { language: 'en', clipboard: { writeText } });
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Shared list',
+        items: [],
+        is_archived: false,
+        is_public: true,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    if (input === `/api/wishlists/set-visibility/${wishlistUuid}` && init?.method === 'POST') {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Shared list' })).resolves.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+  await expect(screen.findByRole('status')).resolves.toHaveTextContent('Link copied');
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/wishlists/${wishlistUuid}`);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Make private' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Copy link' })).toBeEnabled());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('Could not copy the link');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+  const execCommand = vi.fn(() => true);
+  Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+  vi.stubGlobal('navigator', { language: 'en' });
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await expect(screen.findByRole('status')).resolves.toHaveTextContent('Link copied');
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  } finally {
+    delete (document as { execCommand?: unknown }).execCommand;
+  }
+});
+
 it('shows a retryable error when a wishlist fails to load and hides the add action from guests', async () => {
   let loadCalls = 0;
   const fetchMock = vi.fn(async (input: string) => {
@@ -866,6 +932,7 @@ it('shows a retryable error when a wishlist fails to load and hides the add acti
   expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
   expect(screen.queryByText('Nothing here yet. Add something you love.')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add an item' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
   expect(loadCalls).toBe(2);
 });
 
