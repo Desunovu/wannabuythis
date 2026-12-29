@@ -23,6 +23,7 @@ import { usePreferences } from '../../usePreferences';
 import { ItemRow } from './ItemRow';
 
 type ItemFilter = 'all' | 'unpurchased' | 'purchased';
+type ItemSort = 'priority' | 'date';
 
 async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -59,8 +60,13 @@ export function WishlistPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [filterState, setFilterState] = useState<{ uuid: string; value: ItemFilter }>({ uuid, value: 'all' });
+  const [sortState, setSortState] = useState<{ uuid: string; value: ItemSort }>({ uuid, value: 'priority' });
+  if (filterState.uuid !== uuid) setFilterState({ uuid, value: 'all' });
+  if (sortState.uuid !== uuid) setSortState({ uuid, value: 'priority' });
   const filter = filterState.uuid === uuid ? filterState.value : 'all';
   const setFilter = (value: ItemFilter) => setFilterState({ uuid, value });
+  const sort = sortState.uuid === uuid ? sortState.value : 'priority';
+  const setSort = (value: ItemSort) => setSortState({ uuid, value });
   const list = sharedWishlist ?? (loadedList?.uuid === uuid && (session || (loadedList.is_public && !loadedList.is_archived)) ? loadedList : null);
   const isLoading = loading || (!sharedWishlist && loadedUuid !== uuid);
 
@@ -195,7 +201,11 @@ export function WishlistPage() {
   }
   const isOwner = session?.user.username === list.owner_username;
   const notice = error || loadError?.message;
-  const visibleItems = filter === 'all' ? list.items : list.items.filter((item) => (filter === 'purchased') === item.is_purchased);
+  const visibleItems = [...(filter === 'all' ? list.items : list.items.filter((item) => (filter === 'purchased') === item.is_purchased))].sort((a, b) => {
+    if (sort === 'priority' && a.priority !== b.priority) return b.priority - a.priority;
+    const byDate = Date.parse(a.created_at) - Date.parse(b.created_at);
+    return Number.isFinite(byDate) && byDate !== 0 ? byDate : a.uuid.localeCompare(b.uuid);
+  });
 
   return (
     <section className="detail-page">
@@ -311,6 +321,22 @@ export function WishlistPage() {
               onClick={() => setFilter('purchased')}
             >
               {t.filterPurchased}
+            </button>
+          </div>
+          <div className="segmented" role="group" aria-label={t.sortItems}>
+            <button
+              className={sort === 'priority' ? 'active' : ''}
+              aria-pressed={sort === 'priority'}
+              onClick={() => setSort('priority')}
+            >
+              {t.sortByPriority}
+            </button>
+            <button
+              className={sort === 'date' ? 'active' : ''}
+              aria-pressed={sort === 'date'}
+              onClick={() => setSort('date')}
+            >
+              {t.sortByDate}
             </button>
           </div>
         </div>
