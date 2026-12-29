@@ -138,7 +138,7 @@ export function Dashboard() {
       ) : lists.length ? (
         <div className="wishlist-grid">
           {lists.map((list, index) => (
-            <WishlistCard key={list.uuid} list={list} index={index} onChange={reload} />
+            <WishlistCard key={list.uuid} list={list} index={index} />
           ))}
         </div>
       ) : (

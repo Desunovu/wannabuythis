@@ -36,6 +36,8 @@
   --success-ink: #267b61;
   --success-soft: #eaf8f2;
   --success-border: #cceee0;
+  --warning-ink: #a66a19;
+  --warning-soft: #fff3df;
 }
 
 [data-theme="modern"] {
@@ -64,6 +66,8 @@
   --focus-width: 2px;
   --focus-style: dotted;
   --focus-offset: 2px;
+  --warning-soft: #ffffc0;
+  --warning-ink: #5a3d00;
 }
 
 /* ==========================================================================
@@ -974,10 +978,21 @@ hr {
   font-size: 9px;
   font-weight: 750;
   padding: 6px 9px;
+  white-space: nowrap;
 }
 
 .tag.large {
   font-size: 11px;
+}
+
+.tag.private {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+.tag.archived {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
 }
 
 .icon-button {
@@ -1040,15 +1055,6 @@ hr {
   background: #ffedda;
   color: #a96031;
   font-weight: 800;
-}
-
-.privacy-button {
-  margin-left: auto;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 700;
 }
 
 .inline-error {
@@ -1286,12 +1292,19 @@ hr {
   font-size: 10px;
 }
 
+.detail-badges {
+  display: flex;
+  gap: 7px;
+  margin: -12px 0 18px;
+}
+
 .detail-page>.back-link {
   margin-bottom: 20px;
 }
 
 .detail-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -1334,10 +1347,6 @@ hr {
     align-items: flex-start;
     gap: 12px;
     margin-bottom: 22px;
-  }
-
-  .detail-actions {
-    flex-wrap: wrap;
   }
 
   .page-title h1 {

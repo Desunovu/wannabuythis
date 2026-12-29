@@ -3,11 +3,14 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError, errorMessage } from '../../api/client';
 import {
   addWishlistItem,
+  archiveWishlist,
   changeWishlistName,
   getWishlist,
   markWishlistItemAsNotPurchased,
   markWishlistItemAsPurchased,
   removeWishlistItem,
+  setWishlistVisibility,
+  unarchiveWishlist,
   type Priority,
   type Unit,
   type Wishlist,
@@ -163,6 +166,28 @@ export function WishlistPage() {
               <button className="button secondary" onClick={() => setRenameOpen((v) => !v)}>
                 {t.rename}
               </button>
+              <button
+                className="button secondary"
+                disabled={pending !== null}
+                onClick={() =>
+                  void action('visibility', () =>
+                    setWishlistVisibility(uuid, { is_public: !list.is_public }),
+                  )
+                }
+              >
+                {pending === 'visibility' ? t.loading : list.is_public ? t.makePrivate : t.makePublic}
+              </button>
+              <button
+                className="button secondary"
+                disabled={pending !== null}
+                onClick={() =>
+                  void action('archive', () =>
+                    list.is_archived ? unarchiveWishlist(uuid) : archiveWishlist(uuid),
+                  )
+                }
+              >
+                {pending === 'archive' ? t.loading : list.is_archived ? t.unarchive : t.archive}
+              </button>
               <button className="button primary" onClick={() => setAddOpen((v) => !v)}>
                 {addOpen ? t.cancel : `＋ ${t.addItem}`}
               </button>
@@ -172,6 +197,12 @@ export function WishlistPage() {
           )
         }
       />
+      <div className="detail-badges">
+        <span className={`tag large ${list.is_public ? 'public' : 'private'}`}>
+          {list.is_public ? t.public : t.private}
+        </span>
+        {list.is_archived && <span className="tag large archived">{t.archived}</span>}
+      </div>
       {notice && <Notice>{notice}</Notice>}
       {renameOpen && (
         <form className="inline-form" onSubmit={(e) => void renameList(e)}>
@@ -236,7 +267,6 @@ export function WishlistPage() {
         <span>
           {number(list.items.length)} {itemCount(list.items.length)}
         </span>
-        <span>{list.is_public ? t.public : t.private}</span>
       </div>
     </section>
   );

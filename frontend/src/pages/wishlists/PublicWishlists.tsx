@@ -58,7 +58,7 @@ function PublicWishlistsForUser({ username }: { username: string }) {
       ) : visibleLists.length ? (
         <div className="wishlist-grid">
           {visibleLists.map((list, index) => (
-            <WishlistCard key={list.uuid} list={list} index={index} onChange={() => setRevision((value) => value + 1)} />
+            <WishlistCard key={list.uuid} list={list} index={index} />
           ))}
         </div>
       ) : (

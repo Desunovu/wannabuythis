@@ -534,17 +534,11 @@ it('reloads the dashboard after creating a wishlist', async () => {
   expect(listCalls).toBe(2);
 });
 
-it('reloads the dashboard and clears a failed create notice after a card action', async () => {
+it('shows status badges on wishlist cards without owner action buttons', async () => {
   rememberSession();
-  let listCalls = 0;
-  let visibilityCalls = 0;
-  const list = {
-    uuid: wishlistUuid,
+  const base = {
     owner_username: 'alice',
-    name: 'Existing list',
     items: [],
-    is_archived: false,
-    is_public: false,
     created_at: '2026-01-01T00:00:00Z',
   };
   const fetchMock = vi.fn(async (input: string) => {
@@ -555,15 +549,10 @@ it('reloads the dashboard and clears a failed create notice after a card action'
       return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
     }
     if (input === '/api/wishlists/?limit=20&offset=0') {
-      listCalls++;
-      return new Response(JSON.stringify([{ ...list, is_public: listCalls > 1 }]), { status: 200 });
-    }
-    if (input === '/api/wishlists/create') {
-      return new Response(JSON.stringify({ detail: 'Name already exists' }), { status: 409 });
-    }
-    if (input === `/api/wishlists/set-visibility/${wishlistUuid}`) {
-      visibilityCalls++;
-      return new Response(null, { status: 204 });
+      return new Response(JSON.stringify([
+        { ...base, uuid: wishlistUuid, name: 'Existing list', is_archived: false, is_public: false },
+        { ...base, uuid: '22222222-2222-2222-2222-222222222222', name: 'Archived list', is_archived: true, is_public: true },
+      ]), { status: 200 });
     }
     return new Response(null, { status: 404 });
   });
@@ -577,17 +566,165 @@ it('reloads the dashboard and clears a failed create notice after a card action'
     </PreferencesProvider>,
   );
 
-  await expect(screen.findByText('Existing list')).resolves.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /New wishlist/ }));
-  fireEvent.change(screen.getByLabelText('Wishlist name'), { target: { value: 'Existing list' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Create wishlist' }));
-  await expect(screen.findByText('Name already exists')).resolves.toBeInTheDocument();
+  const privateCard = (await screen.findByText('Existing list')).closest('article')!;
+  expect(within(privateCard).getByText('Private')).toBeInTheDocument();
+  expect(within(privateCard).queryByText('Archived')).not.toBeInTheDocument();
+  const archivedCard = screen.getByText('Archived list').closest('article')!;
+  expect(within(archivedCard).getByText('Public')).toBeInTheDocument();
+  expect(within(archivedCard).getByText('Archived')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Make public' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+});
+
+it('lets the owner toggle visibility and archive from the wishlist page', async () => {
+  rememberSession();
+  let isPublic = false;
+  let isArchived = false;
+  let visibilityCalls = 0;
+  let archiveCalls = 0;
+  let unarchiveCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Wish list',
+        items: [],
+        is_archived: isArchived,
+        is_public: isPublic,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    if (input === `/api/wishlists/set-visibility/${wishlistUuid}`) {
+      visibilityCalls++;
+      isPublic = true;
+      return new Response(null, { status: 204 });
+    }
+    if (input === `/api/wishlists/archive/${wishlistUuid}`) {
+      archiveCalls++;
+      isArchived = true;
+      return new Response(null, { status: 204 });
+    }
+    if (input === `/api/wishlists/unarchive/${wishlistUuid}`) {
+      unarchiveCalls++;
+      isArchived = false;
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Wish list' })).resolves.toBeInTheDocument();
+  expect(screen.getByText('Private')).toBeInTheDocument();
+  expect(screen.queryByText('Archived')).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Make public' }));
-  await waitFor(() => expect(listCalls).toBe(2));
   await expect(screen.findByRole('button', { name: 'Make private' })).resolves.toBeInTheDocument();
+  expect(screen.getByText('Public')).toBeInTheDocument();
   expect(visibilityCalls).toBe(1);
-  expect(screen.queryByText('Name already exists')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+  await expect(screen.findByRole('button', { name: 'Restore' })).resolves.toBeInTheDocument();
+  expect(screen.getByText('Archived')).toBeInTheDocument();
+  expect(archiveCalls).toBe(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+  await expect(screen.findByRole('button', { name: 'Archive' })).resolves.toBeInTheDocument();
+  expect(screen.queryByText('Archived')).not.toBeInTheDocument();
+  expect(unarchiveCalls).toBe(1);
+});
+
+it('shows an error and re-enables the visibility action when it fails', async () => {
+  rememberSession();
+  let visibilityCalls = 0;
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/auth/refresh') {
+      return new Response(JSON.stringify({ access_token: 'access', token_type: 'bearer' }), { status: 200 });
+    }
+    if (input === '/api/users/me') {
+      return new Response(JSON.stringify({ username: 'alice', email: 'alice@example.com', is_active: true, is_superuser: false }), { status: 200 });
+    }
+    if (input === `/api/wishlists/${wishlistUuid}`) {
+      return new Response(JSON.stringify({
+        uuid: wishlistUuid,
+        owner_username: 'alice',
+        name: 'Wish list',
+        items: [],
+        is_archived: false,
+        is_public: false,
+        created_at: '2026-01-01T00:00:00Z',
+      }), { status: 200 });
+    }
+    if (input === `/api/wishlists/set-visibility/${wishlistUuid}`) {
+      visibilityCalls++;
+      return new Response(JSON.stringify({ detail: 'boom' }), { status: 500 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={[`/wishlists/${wishlistUuid}`]}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByRole('heading', { name: 'Wish list' })).resolves.toBeInTheDocument();
+  const button = screen.getByRole('button', { name: 'Make public' });
+  fireEvent.click(button);
+  await expect(screen.findByRole('alert')).resolves.toHaveTextContent('boom');
+  expect(button).toBeEnabled();
+  expect(button).toHaveTextContent('Make public');
+  expect(visibilityCalls).toBe(1);
+});
+
+it('shows only public active wishlists on a public profile', async () => {
+  const base = {
+    owner_username: 'alice',
+    items: [],
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/wishlists/user/alice?limit=20&offset=0') {
+      return new Response(JSON.stringify([
+        { ...base, uuid: wishlistUuid, name: 'Public list', is_archived: false, is_public: true },
+        { ...base, uuid: '22222222-2222-2222-2222-222222222222', name: 'Private list', is_archived: false, is_public: false },
+        { ...base, uuid: '33333333-3333-3333-3333-333333333333', name: 'Archived list', is_archived: true, is_public: true },
+      ]), { status: 200 });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <PreferencesProvider>
+      <MemoryRouter initialEntries={['/users/alice']}>
+        <App />
+      </MemoryRouter>
+    </PreferencesProvider>,
+  );
+
+  await expect(screen.findByText('Public list')).resolves.toBeInTheDocument();
+  expect(screen.getByText('Public')).toBeInTheDocument();
+  expect(screen.queryByText('Private list')).not.toBeInTheDocument();
+  expect(screen.queryByText('Archived list')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Make public' })).not.toBeInTheDocument();
 });
 
 it('shows a retryable error instead of the empty state when public wishlists fail to load', async () => {
