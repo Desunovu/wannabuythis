@@ -1,9 +1,13 @@
 ---
 id: TASK-20
 title: 'Переделать header: меню и положение кнопок'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-26T09:00:07Z'
+updated_date: '2026-12-30T08:06:30Z'
+field_updated_at:
+  status: '2026-12-30T08:06:12.934Z'
+  content: '2026-12-30T08:06:30.330Z'
 labels:
   - frontend
 dependencies: []
@@ -13,10 +17,13 @@ ordinal: 20000
 workflow_history:
   - at: '2026-12-26T09:00:08Z'
     status: To Do
+  - at: '2026-12-30T08:06:12Z'
+    from: To Do
+    status: Done
 ---
 
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-В шапке в одну строку стоят переключатель языка, тема, ссылки админа, профиля, выхода и входа, поэтому она перегружена; при смене темы кнопки слегка смещаются, потому что в retro меняются высота topbar, отступы и шрифт. Убрать язык, тему, аккаунт (профиль, админ, выход) и вход в выпадающее меню, оставив в шапке бренд и основное действие; обеспечить одинаковое положение элементов в modern и retro, а также на узком экране. Затронуты Shell.tsx и стили topbar в styles.css.
+Выпадающее меню в шапке: язык, тема, аккаунт и вход перенесены в меню (Shell.tsx, тесты в App.test.tsx). Retro-геометрия шапки приведена к базовой: .topbar и .menu-trigger больше не меняют высоту, отступы и рамку, .app-shell не переопределяет max-width, retro-вид сохранён через inset-тени; положение элементов совпадает в modern и retro, мобильное --topbar-height: 69px работает в обеих темах.
 <!-- SECTION:DESCRIPTION:END -->
