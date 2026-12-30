@@ -19,11 +19,13 @@ class SQLAlchemyUserRepository(UserRepository):
             raise UserNotFound(username=username)
         return user
 
-    def _get_by_email(self, email: str) -> User:
-        user = self.session.query(User).filter_by(email=email).first()
-        if not user:
-            raise UserNotFound(username=email)
-        return user
+    def _username_exists(self, username: str) -> bool:
+        return (
+            self.session.query(User).filter_by(username=username).first() is not None
+        )
+
+    def _email_exists(self, email: str) -> bool:
+        return self.session.query(User).filter_by(email=email).first() is not None
 
     def _add(self, user: User):
         self.session.add(user)

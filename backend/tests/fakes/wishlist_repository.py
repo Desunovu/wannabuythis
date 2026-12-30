@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from uuid import UUID
 
 from src.modules.wishlists.domain.exceptions import WishlistNotFound
@@ -8,22 +9,25 @@ from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 class FakeWishlistRepository(WishlistRepository):
     """In-memory implementation for unit tests."""
 
-    def __init__(self, wishlists: set[Wishlist]):
+    def __init__(self, wishlists: Iterable[Wishlist] = ()):
         super().__init__()
-        self._wishlists = wishlists
+        self._wishlists = {wishlist.uuid: wishlist for wishlist in wishlists}
 
     def _get(self, uuid: UUID, *, for_update: bool = True) -> Wishlist:
         try:
-            wishlist = next(wl for wl in self._wishlists if wl.uuid == uuid)
-        except StopIteration:
+            return self._wishlists[uuid]
+        except KeyError:
             raise WishlistNotFound(uuid=uuid)
-        return wishlist
 
     def _list_all(self) -> list[Wishlist]:
-        return list(self._wishlists)
+        return list(self._wishlists.values())
 
     def _list_owned_by(self, username: str) -> list[Wishlist]:
-        return [wl for wl in self._wishlists if wl.owner_username == username]
+        return [
+            wishlist
+            for wishlist in self._wishlists.values()
+            if wishlist.owner_username == username
+        ]
 
     def _add(self, wishlist: Wishlist):
-        self._wishlists.add(wishlist)
+        self._wishlists[wishlist.uuid] = wishlist

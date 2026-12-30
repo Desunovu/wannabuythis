@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from src.modules.users.domain.exceptions import UserNotFound
 from src.modules.users.domain.model import User
 from src.modules.users.ports.user_repository import UserRepository
@@ -6,23 +8,21 @@ from src.modules.users.ports.user_repository import UserRepository
 class FakeUserRepository(UserRepository):
     """In-memory implementation for unit tests."""
 
-    def __init__(self, users: set[User]):
+    def __init__(self, users: Iterable[User] = ()):
         super().__init__()
-        self._users = users
+        self._users: dict[str, User] = {str(user.username): user for user in users}
 
     def _get_by_username(self, username: str, *, for_update: bool = True) -> User:
         try:
-            user = next(user for user in self._users if user.username == username)
-        except StopIteration:
+            return self._users[username]
+        except KeyError:
             raise UserNotFound(username=username)
-        return user
 
-    def _get_by_email(self, email: str) -> User:
-        try:
-            user = next(user for user in self._users if user.email == email)
-        except StopIteration:
-            raise UserNotFound(username=email)
-        return user
+    def _username_exists(self, username: str) -> bool:
+        return username in self._users
+
+    def _email_exists(self, email: str) -> bool:
+        return any(user.email == email for user in self._users.values())
 
     def _add(self, user: User):
-        self._users.add(user)
+        self._users[user.username] = user

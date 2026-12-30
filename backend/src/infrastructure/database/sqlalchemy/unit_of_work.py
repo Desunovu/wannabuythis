@@ -18,6 +18,8 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
 
     def __init__(self, session: Session):
         self.session = session
+        self.user_repository = SQLAlchemyUserRepository(session)
+        self.wishlist_repository = SQLAlchemyWishlistRepository(session)
 
     @property
     def aggregate_repositories(self) -> Iterable[BaseRepository[Any]]:
@@ -28,8 +30,3 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
 
     def _rollback(self):
         self.session.rollback()
-
-    def __enter__(self):
-        self.user_repository = SQLAlchemyUserRepository(self.session)
-        self.wishlist_repository = SQLAlchemyWishlistRepository(self.session)
-        return super().__enter__()

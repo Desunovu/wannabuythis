@@ -13,8 +13,8 @@ class FakeUnitOfWork(UnitOfWork):
     """In-memory unit of work for unit tests."""
 
     def __init__(self):
-        self.user_repository: UserRepository = FakeUserRepository(users=set())
-        self.wishlist_repository: WishlistRepository = FakeWishlistRepository(set())
+        self.user_repository: UserRepository = FakeUserRepository()
+        self.wishlist_repository: WishlistRepository = FakeWishlistRepository()
 
     @property
     def aggregate_repositories(self) -> Iterable[BaseRepository[Any]]:

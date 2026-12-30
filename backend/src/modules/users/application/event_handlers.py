@@ -24,7 +24,7 @@ def handle_user_created(
 ):
     with uow:
         user = uow.user_repository.get_readonly(event.username)
-    if user is not None and not user.is_active:
+    if not user.is_active:
         send_new_activation_token(
             user=user,
             activation_token_storage=activation_token_storage,

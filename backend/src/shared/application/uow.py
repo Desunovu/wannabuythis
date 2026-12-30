@@ -27,7 +27,7 @@ class UnitOfWork(abc.ABC):
 
     def collect_new_events(self):
         for repository in self.aggregate_repositories:
-            for aggregate in repository.seen:
+            for aggregate in repository.tracked_aggregates():
                 while aggregate.events:
                     yield aggregate.events.pop(0)
 
