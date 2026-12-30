@@ -1,6 +1,7 @@
-from sqlalchemy import Boolean, Column, ForeignKey, String, Table
+from sqlalchemy import Boolean, Column, ForeignKey, String, Table, TypeDecorator
 
 from src.modules.users.domain import model as user_domain_model
+from src.modules.users.domain.email import Email
 from src.shared.infrastructure.sqlalchemy.registry import (
     UsernameType,
     UTCDateTime,
@@ -8,11 +9,29 @@ from src.shared.infrastructure.sqlalchemy.registry import (
     mapper_registry,
 )
 
+
+class EmailType(TypeDecorator[str]):
+    """Store emails as plain strings and restore the value object on load."""
+
+    impl = String
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return str(Email(value))
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return Email(value)
+
+
 users = Table(
     "users",
     mapper_registry.metadata,
     Column("username", UsernameType, primary_key=True),
-    Column("email", String, unique=True),
+    Column("email", EmailType, unique=True),
     Column("password_hash", String),
     Column("is_active", Boolean),
     Column("is_superuser", Boolean, default=False),

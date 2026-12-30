@@ -17,11 +17,13 @@ from src.modules.wishlists.domain.events import (
 from src.modules.wishlists.domain.exceptions import (
     WishlistAlreadyArchived,
     WishlistItemAlreadyPurchased,
+    WishlistItemBelongsToAnotherWishlist,
     WishlistItemNotFound,
     WishlistItemNotPurchased,
     WishlistItemQuantityInvalid,
     WishlistNotArchived,
 )
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 from src.shared.domain.aggregates import AggregateRoot
 from src.shared.domain.entities import Entity
 from src.shared.domain.username import Username
@@ -43,7 +45,7 @@ class Priority(int, enum.Enum):
 class WishlistItem(Entity):
     uuid: UUID
     wishlist_uuid: UUID
-    name: str
+    name: WishlistItemName
     quantity: int
     measurement_unit: MeasurementUnit
     priority: Priority
@@ -51,6 +53,7 @@ class WishlistItem(Entity):
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def __post_init__(self):
+        self.name = WishlistItemName(self.name)
         if self.quantity <= 0:
             raise WishlistItemQuantityInvalid("Wishlist item quantity must be positive")
 
@@ -59,7 +62,7 @@ class WishlistItem(Entity):
 class Wishlist(AggregateRoot):
     uuid: UUID
     owner_username: Username
-    name: str
+    name: WishlistName
     items: list[WishlistItem] = field(default_factory=list, compare=False)
     is_archived: bool = field(default=False)
     is_public: bool = field(default=False)
@@ -67,10 +70,11 @@ class Wishlist(AggregateRoot):
 
     def __post_init__(self):
         self.owner_username = Username(self.owner_username)
+        self.name = WishlistName(self.name)
         self._add_event(WishlistCreated(uuid=self.uuid, name=self.name))
 
     def change_name(self, name: str):
-        self.name = name
+        self.name = WishlistName(name)
         self._add_event(WishlistNameChanged(self.uuid, self.name))
 
     def change_visibility(self, is_public: bool):
@@ -93,6 +97,8 @@ class Wishlist(AggregateRoot):
         self._add_event(WishlistUnarchived(self.uuid))
 
     def add_item(self, item: WishlistItem):
+        if item.wishlist_uuid != self.uuid:
+            raise WishlistItemBelongsToAnotherWishlist(item.uuid, self.uuid)
         self.items.append(item)
         self._add_event(
             WishlistItemAdded(

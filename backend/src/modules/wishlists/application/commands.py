@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from src.shared.domain.commands import Command
+from src.shared.application.commands import Command
 
 
 @dataclass(frozen=True)

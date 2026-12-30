@@ -4,20 +4,8 @@ import secrets
 
 from dishka import FromDishka
 
-from src.config import settings
 from src.modules.users.application import handler_utils
-from src.modules.users.application.canonicalization import normalize_email
-from src.modules.users.application.exceptions import (
-    ActivationTokenVerificationError,
-    CodeVerificationError,
-)
-from src.modules.users.application.password_manager import PasswordManager
-from src.modules.users.application.refresh_token_service import RefreshTokenService
-from src.modules.users.application.validation import validate_username
-from src.modules.users.application.verification_codes import (
-    generate_verification_code,
-)
-from src.modules.users.domain.commands import (
+from src.modules.users.application.commands import (
     ActivateUser,
     ActivateUserWithToken,
     BootstrapAdmin,
@@ -33,6 +21,17 @@ from src.modules.users.domain.commands import (
     ResendActivationToken,
     RevokeRefreshToken,
 )
+from src.modules.users.application.exceptions import (
+    ActivationTokenVerificationError,
+    CodeVerificationError,
+)
+from src.modules.users.application.password_manager import PasswordManager
+from src.modules.users.application.refresh_token_service import RefreshTokenService
+from src.modules.users.application.validation import validate_username
+from src.modules.users.application.verification_codes import (
+    generate_verification_code,
+)
+from src.modules.users.domain.email import Email
 from src.modules.users.domain.exceptions import (
     UserActive,
     UserNotActive,
@@ -45,8 +44,8 @@ from src.modules.users.ports.activation_token_storage import (
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.shared.application.commands import Command
 from src.shared.application.uow import UnitOfWork
-from src.shared.domain.commands import Command
 from src.shared.domain.username import Username, normalize_username
 from src.shared.exceptions import TokenException
 
@@ -61,21 +60,16 @@ def handle_create_user(
     with uow:
         username = Username(command.username)
         uow.user_repository.assert_user_does_not_exist(username)
-        email_normalized = normalize_email(command.email)
-        uow.user_repository.assert_email_does_not_exist(email_normalized)
+        email = Email(command.email)
+        uow.user_repository.assert_email_does_not_exist(email)
         password_manager.assert_password_valid(
-            command.password, user_inputs=[username, email_normalized]
+            command.password, user_inputs=[username, email]
         )
-        validate_username(
-            username,
-            min_length=settings.users_name_min_length,
-            max_length=settings.users_name_max_length,
-            forbidden_names=settings.users_forbidden_names,
-        )
+        validate_username(username)
 
         user = User(
             username=username,
-            email=email_normalized,
+            email=email,
             password_hash=password_manager.hash_password(command.password),
         )
         uow.user_repository.add(user)
@@ -90,18 +84,12 @@ def handle_bootstrap_admin(
 ):
     """Create the first superuser; fails if the user already exists."""
     username = Username(command.username)
-    email = normalize_email(command.email)
+    email = Email(command.email)
 
     with uow:
         uow.user_repository.assert_user_does_not_exist(username)
         uow.user_repository.assert_email_does_not_exist(email)
-        validate_username(
-            username,
-            min_length=settings.users_name_min_length,
-            max_length=settings.users_name_max_length,
-            forbidden_names=settings.users_forbidden_names,
-            allow_forbidden_names=True,
-        )
+        validate_username(username, allow_forbidden_names=True)
 
         password_manager.assert_password_valid(
             command.password, user_inputs=[username, email]
@@ -233,7 +221,7 @@ def handle_change_password_with_old_password(
 def handle_change_user_email(command: ChangeEmail, uow: FromDishka[UnitOfWork]):
     with uow:
         user = uow.user_repository.get(command.username)
-        new_email = normalize_email(command.new_email)
+        new_email = Email(command.new_email)
         if new_email != user.email:
             uow.user_repository.assert_email_does_not_exist(new_email)
         user.change_email(new_email)
@@ -248,7 +236,7 @@ def handle_request_email_change(
 ):
     with uow:
         user = uow.user_repository.get_readonly(command.username)
-        new_email = normalize_email(command.new_email)
+        new_email = Email(command.new_email)
         if new_email == user.email:
             return
         uow.user_repository.assert_email_does_not_exist(new_email)
@@ -274,11 +262,12 @@ def handle_confirm_email_change(
     if pending is None or command.code != pending.code:
         raise CodeVerificationError
 
+    pending_email = Email(pending.new_email)
     with uow:
         user = uow.user_repository.get(username)
-        if pending.new_email != user.email:
-            uow.user_repository.assert_email_does_not_exist(pending.new_email)
-        user.change_email(pending.new_email)
+        if pending_email != user.email:
+            uow.user_repository.assert_email_does_not_exist(pending_email)
+        user.change_email(pending_email)
         uow.commit()
 
     email_change_code_storage.delete(username=username)

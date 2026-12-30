@@ -2,7 +2,7 @@ import logging
 from collections.abc import Iterable
 from typing import Any, Callable
 
-from src.shared.domain.commands import Command
+from src.shared.application.commands import Command
 from src.shared.domain.events import DomainEvent
 from src.shared.exceptions import ApplicationException
 

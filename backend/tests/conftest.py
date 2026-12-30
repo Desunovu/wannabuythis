@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from src.modules.users.application.password_manager import PasswordManager
+from src.modules.users.domain.email import Email
 from src.modules.users.domain.model import User
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
@@ -11,6 +12,7 @@ from src.modules.wishlists.domain.model import (
     Wishlist,
     WishlistItem,
 )
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 from src.shared.domain.username import Username
 
 os.environ["ENV"] = "testing"
@@ -67,7 +69,7 @@ def wishlist_new_name():
 def user(email, valid_password):
     return User(
         username=Username("testuser"),
-        email=email,
+        email=Email(email),
         password_hash=PasswordManager().hash_password(valid_password),
         is_active=True,
     )
@@ -77,7 +79,7 @@ def user(email, valid_password):
 def admin_user(admin_email, valid_password):
     return User(
         username=Username("admin"),
-        email=admin_email,
+        email=Email(admin_email),
         password_hash=PasswordManager().hash_password(valid_password),
         is_active=True,
         is_superuser=True,
@@ -88,7 +90,7 @@ def admin_user(admin_email, valid_password):
 def second_user(second_user_email, valid_password):
     return User(
         username=Username("seconduser"),
-        email=second_user_email,
+        email=Email(second_user_email),
         password_hash=PasswordManager().hash_password(valid_password),
         is_active=True,
     )
@@ -122,7 +124,7 @@ def purchased_banana_item(measurement_unit, priority):
     return WishlistItem(
         uuid=uuid4(),
         wishlist_uuid=uuid4(),
-        name="Banana",
+        name=WishlistItemName("Banana"),
         quantity=2,
         measurement_unit=measurement_unit,
         priority=priority,
@@ -135,7 +137,7 @@ def apple_item(measurement_unit, priority):
     return WishlistItem(
         uuid=uuid4(),
         wishlist_uuid=uuid4(),
-        name="Apple",
+        name=WishlistItemName("Apple"),
         quantity=3,
         measurement_unit=measurement_unit,
         priority=priority,
@@ -145,7 +147,10 @@ def apple_item(measurement_unit, priority):
 @pytest.fixture
 def wishlist(user, wishlist_name):
     return Wishlist(
-        uuid=uuid4(), owner_username=user.username, name=wishlist_name, items=[]
+        uuid=uuid4(),
+        owner_username=user.username,
+        name=WishlistName(wishlist_name),
+        items=[],
     )
 
 
@@ -161,7 +166,7 @@ def populated_wishlist(user, purchased_banana_item, apple_item, wishlist_name):
     populated_wishlist = Wishlist(
         uuid=uuid4(),
         owner_username=user.username,
-        name=wishlist_name,
+        name=WishlistName(wishlist_name),
         items=[purchased_banana_item, apple_item],
     )
     purchased_banana_item.wishlist_uuid = populated_wishlist.uuid

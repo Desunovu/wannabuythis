@@ -2,12 +2,7 @@ from uuid import uuid4
 
 from dishka import FromDishka
 
-from src.config import settings
-from src.modules.wishlists.application.validation import (
-    validate_item_quantity,
-    validate_items_count,
-)
-from src.modules.wishlists.domain.commands import (
+from src.modules.wishlists.application.commands import (
     AddWishlistItem,
     ArchiveWishlist,
     ChangeWishlistName,
@@ -18,26 +13,36 @@ from src.modules.wishlists.domain.commands import (
     RemoveWishlistItem,
     UnarchiveWishlist,
 )
+from src.modules.wishlists.application.validation import (
+    validate_item_quantity,
+    validate_items_count,
+    validate_wishlist_item_name,
+    validate_wishlist_name,
+)
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
     Priority,
     Wishlist,
     WishlistItem,
 )
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
+from src.shared.application.commands import Command
 from src.shared.application.uow import UnitOfWork
-from src.shared.domain.commands import Command
 
 
 def handle_create_wishlist(
     command: CreateWishlist,
     uow: FromDishka[UnitOfWork],
 ):
+    name = WishlistName(command.name)
+    validate_wishlist_name(name)
+
     with uow:
         owner = uow.user_repository.get_readonly(command.owner_username)
         wishlist = Wishlist(
             uuid=uuid4(),
             owner_username=owner.username,
-            name=command.name,
+            name=name,
             items=[],
             is_public=command.is_public,
         )
@@ -48,9 +53,12 @@ def handle_create_wishlist(
 def handle_change_wishlist_name(
     command: ChangeWishlistName, uow: FromDishka[UnitOfWork]
 ):
+    new_name = WishlistName(command.new_name)
+    validate_wishlist_name(new_name)
+
     with uow:
         wishlist = uow.wishlist_repository.get(command.uuid)
-        wishlist.change_name(command.new_name)
+        wishlist.change_name(new_name)
         uow.commit()
 
 
@@ -58,17 +66,17 @@ def handle_add_wishlist_item(
     command: AddWishlistItem,
     uow: FromDishka[UnitOfWork],
 ):
-    validate_item_quantity(command.quantity, settings.wishlists_item_quantity_max)
+    name = WishlistItemName(command.name)
+    validate_wishlist_item_name(name)
+    validate_item_quantity(command.quantity)
 
     with uow:
         wishlist = uow.wishlist_repository.get(command.wishlist_uuid)
-        validate_items_count(
-            wishlist.uuid, len(wishlist.items), settings.wishlists_items_max_count
-        )
+        validate_items_count(wishlist.uuid, len(wishlist.items))
         item = WishlistItem(
             uuid=uuid4(),
             wishlist_uuid=wishlist.uuid,
-            name=command.name,
+            name=name,
             quantity=command.quantity,
             measurement_unit=MeasurementUnit(command.measurement_unit),
             priority=Priority(command.priority),

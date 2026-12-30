@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
 from src.cli.runtime import command_scope
 from src.cli.security import PasswordInputError, read_password
-from src.modules.users.domain.commands import BootstrapAdmin
+from src.modules.users.application.commands import BootstrapAdmin
 from src.modules.users.domain.exceptions import UserEmailExists, UserExists
 from src.shared.application.mediator import Mediator
 from src.shared.exceptions import ApplicationException

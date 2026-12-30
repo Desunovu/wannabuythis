@@ -17,9 +17,26 @@ class WishlistItemNotFound(NotFoundException):
         super().__init__(f"Wishlist item '{uuid}' not found")
 
 
+class InvalidWishlistName(ValidationException):
+    def __init__(self, error_message: str = "Wishlist name is invalid"):
+        super().__init__(error_message)
+
+
+class InvalidWishlistItemName(ValidationException):
+    def __init__(self, error_message: str = "Wishlist item name is invalid"):
+        super().__init__(error_message)
+
+
 class WishlistItemQuantityInvalid(ValidationException):
     def __init__(self, error_message: str = "Wishlist item quantity is invalid"):
         super().__init__(error_message)
+
+
+class WishlistItemBelongsToAnotherWishlist(ConflictException):
+    def __init__(self, item_uuid: UUID, wishlist_uuid: UUID):
+        super().__init__(
+            f"Wishlist item '{item_uuid}' does not belong to wishlist '{wishlist_uuid}'"
+        )
 
 
 class WishlistItemsLimitExceeded(ConflictException):

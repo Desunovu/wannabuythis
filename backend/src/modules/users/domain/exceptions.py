@@ -3,7 +3,13 @@ from src.shared.exceptions import (
     Forbidden,
     NotFoundException,
     Unauthorized,
+    ValidationException,
 )
+
+
+class InvalidEmail(ValidationException):
+    def __init__(self, error_message: str = "Email is invalid"):
+        super().__init__(error_message)
 
 
 class UserNotActive(Unauthorized):

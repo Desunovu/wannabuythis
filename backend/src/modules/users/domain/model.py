@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+from src.modules.users.domain.email import Email
 from src.modules.users.domain.events import (
     EmailChanged,
     PasswordChanged,
@@ -19,13 +20,14 @@ from src.shared.domain.username import Username
 @dataclass(kw_only=True, unsafe_hash=True)
 class User(AggregateRoot):
     username: Username
-    email: str
+    email: Email
     password_hash: str
     is_active: bool = field(default=False)
     is_superuser: bool = field(default=False)
 
     def __post_init__(self):
         self.username = Username(self.username)
+        self.email = Email(self.email)
         self._add_event(UserCreated(username=self.username, email=self.email))
 
     def change_password_hash(self, password_hash: str):
@@ -34,7 +36,7 @@ class User(AggregateRoot):
         self._add_event(PasswordChanged(self.username))
 
     def change_email(self, email: str):
-        self.email = email
+        self.email = Email(email)
         self._add_event(EmailChanged(self.username))
 
     def activate(self):

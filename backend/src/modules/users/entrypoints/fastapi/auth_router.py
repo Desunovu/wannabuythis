@@ -11,7 +11,7 @@ from starlette.status import HTTP_200_OK, HTTP_401_UNAUTHORIZED
 
 from src.config import settings
 from src.infrastructure.entrypoints.fastapi.limiter import limiter
-from src.modules.users.domain.commands import (
+from src.modules.users.application.commands import (
     ActivateUserWithToken,
     CreateUser,
     GenerateAuthToken,

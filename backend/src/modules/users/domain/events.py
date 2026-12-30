@@ -1,12 +1,13 @@
 from dataclasses import dataclass
 
+from src.modules.users.domain.email import Email
 from src.shared.domain.events import DomainEvent
 
 
 @dataclass
 class UserCreated(DomainEvent):
     username: str
-    email: str
+    email: Email
 
 
 @dataclass

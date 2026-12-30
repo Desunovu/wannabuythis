@@ -2,7 +2,11 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from src.modules.users.domain.email import Email
 from src.modules.users.domain.exceptions import UserNotFound
+from src.modules.users.domain.model import User
+from src.modules.wishlists.domain.model import Wishlist, WishlistItem
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 
 
 class TestSQLAlchemyUnitOfWork:
@@ -38,6 +42,28 @@ class TestSQLAlchemyUnitOfWork:
 
         with pytest.raises(UserNotFound):
             _user = sqlalchemy_uow.user_repository.get(user.username)
+
+
+class TestValueObjectMapping:
+    def test_round_trip_restores_value_objects(
+        self, db_session, fresh_db_session, user, populated_wishlist
+    ):
+        db_session.add(user)
+        db_session.add(populated_wishlist)
+        db_session.commit()
+
+        loaded_user = fresh_db_session.get(User, user.username)
+        loaded_wishlist = fresh_db_session.get(Wishlist, populated_wishlist.uuid)
+        loaded_item = fresh_db_session.get(
+            WishlistItem, populated_wishlist.items[0].uuid
+        )
+
+        assert isinstance(loaded_user.email, Email)
+        assert loaded_user.email == user.email
+        assert isinstance(loaded_wishlist.name, WishlistName)
+        assert loaded_wishlist.name == populated_wishlist.name
+        assert isinstance(loaded_item.name, WishlistItemName)
+        assert loaded_item.name == populated_wishlist.items[0].name
 
 
 class TestSQLAlchemyRefreshTokenStore:

@@ -6,7 +6,7 @@ from starlette.status import HTTP_200_OK, HTTP_202_ACCEPTED
 
 from src.infrastructure.entrypoints.fastapi.dependencies import CurrentUserDependency
 from src.infrastructure.entrypoints.fastapi.limiter import limiter
-from src.modules.users.domain.commands import (
+from src.modules.users.application.commands import (
     ChangePasswordWithOldPassword,
     ConfirmEmailChange,
     RequestEmailChange,

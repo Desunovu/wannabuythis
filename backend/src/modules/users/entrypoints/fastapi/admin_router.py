@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from starlette.status import HTTP_200_OK
 
 from src.infrastructure.entrypoints.fastapi.dependencies import CurrentAdminDependency
-from src.modules.users.domain.commands import (
+from src.modules.users.application.commands import (
     ActivateUser,
     ChangeEmail,
     ChangePasswordWithoutOldPassword,

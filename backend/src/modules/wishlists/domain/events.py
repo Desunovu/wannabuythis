@@ -1,19 +1,20 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 from src.shared.domain.events import DomainEvent
 
 
 @dataclass
 class WishlistCreated(DomainEvent):
     uuid: UUID
-    name: str
+    name: WishlistName
 
 
 @dataclass
 class WishlistNameChanged(DomainEvent):
     uuid: UUID
-    name: str
+    name: WishlistName
 
 
 @dataclass
@@ -36,7 +37,7 @@ class WishlistVisibilityChanged(DomainEvent):
 class WishlistItemAdded(DomainEvent):
     item_uuid: UUID
     wishlist_uuid: UUID
-    name: str
+    name: WishlistItemName
     quantity: int
     measurement_unit: str
     priority: int

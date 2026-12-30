@@ -4,7 +4,7 @@ import pytest
 
 from src.config import settings
 from src.modules.users.domain.exceptions import UserNotFound
-from src.modules.wishlists.domain.commands import (
+from src.modules.wishlists.application.commands import (
     AddWishlistItem,
     ArchiveWishlist,
     ChangeWishlistName,
@@ -16,6 +16,8 @@ from src.modules.wishlists.domain.commands import (
     UnarchiveWishlist,
 )
 from src.modules.wishlists.domain.exceptions import (
+    InvalidWishlistItemName,
+    InvalidWishlistName,
     WishlistAlreadyArchived,
     WishlistItemAlreadyPurchased,
     WishlistItemNotFound,
@@ -30,6 +32,7 @@ from src.modules.wishlists.domain.model import (
     Priority,
     WishlistItem,
 )
+from src.modules.wishlists.domain.names import WishlistItemName
 
 
 class TestCreateWishlist:
@@ -62,6 +65,31 @@ class TestCreateWishlist:
                 )
             )
 
+    def test_create_wishlist_normalizes_name(self, mediator, uow, user):
+        uow.user_repository.add(user)
+        mediator.handle(
+            CreateWishlist(
+                owner_username=user.username,
+                name="  Birthday  ",
+                is_public=False,
+            )
+        )
+        assert uow.wishlist_repository.list_all()[0].name == "Birthday"
+
+    @pytest.mark.parametrize(
+        "name", ["", "   ", "a" * (settings.wishlists_name_max_length + 1)]
+    )
+    def test_create_wishlist_invalid_name(self, mediator, uow, user, name):
+        uow.user_repository.add(user)
+        with pytest.raises(InvalidWishlistName):
+            mediator.handle(
+                CreateWishlist(
+                    owner_username=user.username,
+                    name=name,
+                    is_public=False,
+                )
+            )
+
 
 class TestChangeWishlistName:
     def test_change_wishlist_name(self, mediator, uow, wishlist, wishlist_new_name):
@@ -78,6 +106,21 @@ class TestChangeWishlistName:
             mediator.handle(
                 ChangeWishlistName(uuid=uuid.uuid4(), new_name=wishlist_new_name)
             )
+
+    def test_change_wishlist_name_normalizes_name(self, mediator, uow, wishlist):
+        uow.wishlist_repository.add(wishlist)
+        mediator.handle(ChangeWishlistName(uuid=wishlist.uuid, new_name="  Renamed  "))
+        assert wishlist.name == "Renamed"
+
+    @pytest.mark.parametrize(
+        "name", ["", "   ", "a" * (settings.wishlists_name_max_length + 1)]
+    )
+    def test_change_wishlist_name_invalid_name(self, mediator, uow, wishlist, name):
+        uow.wishlist_repository.add(wishlist)
+        original_name = wishlist.name
+        with pytest.raises(InvalidWishlistName):
+            mediator.handle(ChangeWishlistName(uuid=wishlist.uuid, new_name=name))
+        assert wishlist.name == original_name
 
 
 class TestAddWishlistItem:
@@ -100,6 +143,35 @@ class TestAddWishlistItem:
                 AddWishlistItem(
                     wishlist_uuid=uuid.uuid4(),
                     name="Apple",
+                    quantity=3,
+                    measurement_unit=MeasurementUnit.KILOGRAM,
+                    priority=Priority.LOW,
+                )
+            )
+
+    def test_add_wishlist_item_normalizes_name(self, mediator, uow, wishlist):
+        uow.wishlist_repository.add(wishlist)
+        mediator.handle(
+            AddWishlistItem(
+                wishlist_uuid=wishlist.uuid,
+                name="  Apple  ",
+                quantity=3,
+                measurement_unit=MeasurementUnit.KILOGRAM,
+                priority=Priority.LOW,
+            )
+        )
+        assert wishlist.items[0].name == "Apple"
+
+    @pytest.mark.parametrize(
+        "name", ["", "   ", "a" * (settings.wishlists_item_name_max_length + 1)]
+    )
+    def test_add_wishlist_item_invalid_name(self, mediator, uow, wishlist, name):
+        uow.wishlist_repository.add(wishlist)
+        with pytest.raises(InvalidWishlistItemName):
+            mediator.handle(
+                AddWishlistItem(
+                    wishlist_uuid=wishlist.uuid,
+                    name=name,
                     quantity=3,
                     measurement_unit=MeasurementUnit.KILOGRAM,
                     priority=Priority.LOW,
@@ -145,7 +217,7 @@ class TestAddWishlistItem:
             WishlistItem(
                 uuid=uuid.uuid4(),
                 wishlist_uuid=wishlist.uuid,
-                name=f"item {index}",
+                name=WishlistItemName(f"item {index}"),
                 quantity=1,
                 measurement_unit=MeasurementUnit.PIECE,
                 priority=Priority.LOW,

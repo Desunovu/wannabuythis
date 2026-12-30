@@ -10,7 +10,7 @@ from src.infrastructure.entrypoints.fastapi.dependencies import (
     WishlistOwnerDependency,
 )
 from src.infrastructure.entrypoints.fastapi.limiter import limiter
-from src.modules.wishlists.domain.commands import (
+from src.modules.wishlists.application.commands import (
     AddWishlistItem,
     ArchiveWishlist,
     ChangeWishlistName,

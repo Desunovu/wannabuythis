@@ -5,6 +5,8 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from src.shared.domain.username import normalize_username
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables"""
@@ -117,13 +119,13 @@ class Settings(BaseSettings):
 
     # User name validation
     users_name_min_length: int = Field(
-        default=3, description="Minimum length of username"
+        default=3, ge=1, description="Minimum length of username"
     )
     users_name_max_length: int = Field(
-        default=29, description="Maximum length of username"
+        default=29, ge=1, description="Maximum length of username"
     )
     users_forbidden_names: set[str] = Field(
-        default=(
+        default_factory=lambda: {
             "admin",
             "root",
             "superuser",
@@ -134,7 +136,7 @@ class Settings(BaseSettings):
             "login",
             "user",
             "users",
-        ),
+        },
         description="Set of forbidden names",
     )
 
@@ -241,6 +243,15 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def ensure_username_limits(self) -> Self:
+        """Keep the username length range valid."""
+        if self.users_name_min_length > self.users_name_max_length:
+            raise ValueError(
+                "USERS_NAME_MIN_LENGTH must not exceed USERS_NAME_MAX_LENGTH"
+            )
+        return self
+
+    @model_validator(mode="after")
     def ensure_pagination_limits(self) -> Self:
         """Keep the default page size within the allowed maximum."""
         for name in ("wishlists", "users"):
@@ -266,6 +277,12 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v
+
+    @field_validator("users_forbidden_names")
+    @classmethod
+    def normalize_users_forbidden_names(cls, v: set[str]) -> set[str]:
+        """Store forbidden usernames in canonical form."""
+        return {normalize_username(name) for name in v}
 
 
 # One process-wide instance, created at import: declarative constraints (Pydantic

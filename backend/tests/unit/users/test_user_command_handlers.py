@@ -3,18 +3,7 @@ import logging
 
 import pytest
 
-from src.modules.users.application.exceptions import (
-    ActivationTokenVerificationError,
-    CodeVerificationError,
-    PasswordValidationError,
-    PasswordVerificationError,
-)
-from src.modules.users.application.password_manager import PasswordManager
-from src.modules.users.application.refresh_token_service import RefreshTokenService
-from src.modules.users.application.verification_codes import (
-    generate_activation_token,
-)
-from src.modules.users.domain.commands import (
+from src.modules.users.application.commands import (
     ActivateUser,
     ActivateUserWithToken,
     BootstrapAdmin,
@@ -30,7 +19,20 @@ from src.modules.users.domain.commands import (
     ResendActivationToken,
     RevokeRefreshToken,
 )
+from src.modules.users.application.exceptions import (
+    ActivationTokenVerificationError,
+    CodeVerificationError,
+    PasswordValidationError,
+    PasswordVerificationError,
+)
+from src.modules.users.application.password_manager import PasswordManager
+from src.modules.users.application.refresh_token_service import RefreshTokenService
+from src.modules.users.application.verification_codes import (
+    generate_activation_token,
+)
+from src.modules.users.domain.email import Email
 from src.modules.users.domain.exceptions import (
+    InvalidEmail,
     SuperuserCannotBeDeactivated,
     UserAlreadyActive,
     UserAlreadyDeactivated,
@@ -120,6 +122,19 @@ class TestCreateUser:
                 CreateUser(
                     username=username,
                     email="testemail@example.com",
+                    password=valid_password,
+                )
+            )
+
+    @pytest.mark.parametrize(
+        "invalid_email", ["", "   ", "not-an-email", "user@", "@example.com"]
+    )
+    def test_create_user_invalid_email(self, mediator, invalid_email, valid_password):
+        with pytest.raises(InvalidEmail):
+            mediator.handle(
+                CreateUser(
+                    username="testuser",
+                    email=invalid_email,
                     password=valid_password,
                 )
             )
@@ -224,6 +239,10 @@ class TestBootstrapAdmin:
 
         with pytest.raises(UserEmailExists):
             self._create_admin(mediator, valid_password, email=user.email)
+
+    def test_refuses_invalid_email(self, mediator, valid_password):
+        with pytest.raises(InvalidEmail):
+            self._create_admin(mediator, valid_password, email="not-an-email")
 
 
 class TestGenerateAuthToken:
@@ -736,6 +755,18 @@ class TestChangeEmail:
         mediator.handle(ChangeEmail(username=user.username, new_email=email.upper()))
         assert user.email == email
 
+    @pytest.mark.parametrize("invalid_email", ["", "not-an-email", "user@"])
+    def test_update_email_invalid(self, mediator, uow, user, invalid_email):
+        uow.user_repository.add(user)
+        original_email = user.email
+
+        with pytest.raises(InvalidEmail):
+            mediator.handle(
+                ChangeEmail(username=user.username, new_email=invalid_email)
+            )
+
+        assert user.email == original_email
+
 
 class TestRequestEmailChange:
     def test_request_email_change(
@@ -763,6 +794,18 @@ class TestRequestEmailChange:
         with pytest.raises(UserEmailExists):
             mediator.handle(
                 RequestEmailChange(username=user.username, new_email=second_user.email)
+            )
+
+        assert email_change_code_storage.get(user.username) is None
+
+    def test_request_email_change_invalid_email(
+        self, mediator, uow, user, email_change_code_storage
+    ):
+        uow.user_repository.add(user)
+
+        with pytest.raises(InvalidEmail):
+            mediator.handle(
+                RequestEmailChange(username=user.username, new_email="not-an-email")
             )
 
         assert email_change_code_storage.get(user.username) is None
@@ -819,7 +862,7 @@ class TestConfirmEmailChange:
             mediator, email_change_code_storage, user, new_email
         )
 
-        second_user.email = new_email
+        second_user.email = Email(new_email)
         uow.user_repository.add(second_user)
 
         with pytest.raises(UserEmailExists):

@@ -10,6 +10,7 @@ from src.modules.wishlists.domain.model import (
     Wishlist,
     WishlistItem,
 )
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 from tests.integration.helpers import add_wishlist_to_db
 
 WISHLISTS_BASE_URL = "/wishlists"
@@ -38,7 +39,7 @@ def make_dated_item(
     return WishlistItem(
         uuid=uuid.uuid4(),
         wishlist_uuid=wishlist.uuid,
-        name=f"item {minute_offset}",
+        name=WishlistItemName(f"item {minute_offset}"),
         quantity=1,
         measurement_unit=measurement_unit,
         priority=Priority.LOW,
@@ -357,7 +358,7 @@ class TestFastAPIWishlistsQueryRoutes:
     def test_get_wishlists_by_user_public_only(
         self, client_with_user, public_wishlist, populated_wishlist
     ):
-        populated_wishlist.name = "private wishlist"
+        populated_wishlist.name = WishlistName("private wishlist")
         add_wishlist_to_db(client_with_user, public_wishlist)
         add_wishlist_to_db(client_with_user, populated_wishlist)
         response = client_with_user.get(
@@ -371,7 +372,9 @@ class TestFastAPIWishlistsQueryRoutes:
     def test_get_current_user_wishlists(self, user_client, user):
         for name in ("first wishlist", "second wishlist", "third wishlist"):
             wishlist = Wishlist(
-                uuid=uuid.uuid4(), owner_username=user.username, name=name
+                uuid=uuid.uuid4(),
+                owner_username=user.username,
+                name=WishlistName(name),
             )
             add_wishlist_to_db(user_client, wishlist)
 

@@ -8,6 +8,7 @@ from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from src.cli.runtime import command_scope
 from src.config import settings
 from src.modules.users.application.password_manager import PasswordManager
+from src.modules.users.domain.email import Email
 from src.modules.users.domain.exceptions import UserExists
 from src.modules.users.domain.model import User
 from src.modules.wishlists.domain.model import (
@@ -16,6 +17,7 @@ from src.modules.wishlists.domain.model import (
     Wishlist,
     WishlistItem,
 )
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.username import Username
 
@@ -101,7 +103,7 @@ def _create_account_if_missing(
 
     user = User(
         username=Username(username),
-        email=f"{username}@{DEV_EMAIL_DOMAIN}",
+        email=Email(f"{username}@{DEV_EMAIL_DOMAIN}"),
         password_hash=password_hash,
         is_active=True,
         is_superuser=is_superuser,
@@ -120,7 +122,7 @@ def _build_wishlist(*, user: User, name: str, is_primary: bool) -> Wishlist:
     wishlist = Wishlist(
         uuid=uuid4(),
         owner_username=user.username,
-        name=name,
+        name=WishlistName(name),
         items=[],
         is_public=is_primary or random.random() < 0.5,
     )
@@ -130,7 +132,7 @@ def _build_wishlist(*, user: User, name: str, is_primary: bool) -> Wishlist:
             WishlistItem(
                 uuid=uuid4(),
                 wishlist_uuid=wishlist.uuid,
-                name=item_name,
+                name=WishlistItemName(item_name),
                 quantity=random.randint(1, 5),
                 measurement_unit=random.choice(MEASUREMENT_UNITS),
                 priority=random.choice(PRIORITIES),

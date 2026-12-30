@@ -15,6 +15,7 @@ from src.modules.wishlists.domain.model import (
     Wishlist,
     WishlistItem,
 )
+from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
 from src.modules.wishlists.queries import wishlist_queries
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.username import Username
@@ -27,12 +28,12 @@ def make_wishlist(
     return Wishlist(
         uuid=wishlist_uuid,
         owner_username=owner_username,
-        name=name,
+        name=WishlistName(name),
         items=[
             WishlistItem(
                 uuid=uuid.uuid4(),
                 wishlist_uuid=wishlist_uuid,
-                name=f"item {index}",
+                name=WishlistItemName(f"item {index}"),
                 quantity=1,
                 measurement_unit=MeasurementUnit.PIECE,
                 priority=Priority.LOW,
