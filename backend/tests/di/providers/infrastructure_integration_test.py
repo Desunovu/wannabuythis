@@ -2,10 +2,10 @@ from dishka import Provider, Scope, provide
 from fakeredis import FakeRedis
 
 from src.config import settings
-from src.infrastructure.cache.redis.activation_token_storage import (
+from src.modules.users.adapters.redis.activation_token_storage import (
     RedisActivationTokenStorage,
 )
-from src.infrastructure.cache.redis.email_change_code_storage import (
+from src.modules.users.adapters.redis.email_change_code_storage import (
     RedisEmailChangeCodeStorage,
 )
 from src.modules.users.ports.activation_token_storage import (

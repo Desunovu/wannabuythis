@@ -24,7 +24,6 @@ from src.infrastructure.entrypoints.fastapi.exception_handlers import (
     exception_to_exception_handlers,
 )
 from src.infrastructure.entrypoints.fastapi.health_router import health_router
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
 from src.modules.users.entrypoints.fastapi.admin_query_router import (
     users_admin_query_router,
 )
@@ -38,6 +37,7 @@ from src.modules.wishlists.entrypoints.fastapi.command_router import (
 from src.modules.wishlists.entrypoints.fastapi.query_router import (
     wishlists_query_router,
 )
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 ROUTERS = [
     users_admin_query_router,

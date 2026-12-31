@@ -7,14 +7,14 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from src.config import settings
-from src.infrastructure.entrypoints.fastapi.dependencies import (
-    CurrentUserDependency,
-    OptionalCurrentUserDependency,
-)
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
 from src.modules.wishlists.domain.exceptions import WishlistNotFound
+from src.modules.wishlists.entrypoints.fastapi.dependencies import (
+    CurrentUsernameDependency,
+    OptionalCurrentUsernameDependency,
+)
 from src.modules.wishlists.entrypoints.fastapi.schemas import WishlistResponse
 from src.modules.wishlists.queries import wishlist_queries
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 wishlists_query_router = APIRouter(prefix="/wishlists", tags=["wishlist_queries"])
 
@@ -39,14 +39,14 @@ PaginationOffset = Annotated[
 @inject_sync
 def get_current_user_wishlists(
     request: Request,
-    current_user: CurrentUserDependency,
+    current_username: CurrentUsernameDependency,
     session: FromDishka[Session],
     limit: PaginationLimit = DEFAULT_PAGE_SIZE,
     offset: PaginationOffset = 0,
 ) -> list[WishlistResponse]:
     wishlists = wishlist_queries.get_all_wishlists_by_username(
         session=session,
-        username=current_user.username,
+        username=current_username,
         limit=limit,
         offset=offset,
     )
@@ -58,14 +58,14 @@ def get_current_user_wishlists(
 @inject_sync
 def get_archived_wishlists(
     request: Request,
-    current_user: CurrentUserDependency,
+    current_username: CurrentUsernameDependency,
     session: FromDishka[Session],
     limit: PaginationLimit = DEFAULT_PAGE_SIZE,
     offset: PaginationOffset = 0,
 ) -> list[WishlistResponse]:
     wishlists = wishlist_queries.get_archived_wishlists_by_username(
         session=session,
-        username=current_user.username,
+        username=current_username,
         limit=limit,
         offset=offset,
     )
@@ -78,13 +78,13 @@ def get_archived_wishlists(
 def get_wishlist(
     request: Request,
     uuid: UUID,
-    current_user: OptionalCurrentUserDependency,
+    current_username: OptionalCurrentUsernameDependency,
     session: FromDishka[Session],
 ) -> WishlistResponse:
     wishlist = wishlist_queries.get_wishlist_by_uuid(session=session, uuid=uuid)
 
     if (wishlist.is_archived or not wishlist.is_public) and (
-        current_user is None or current_user.username != wishlist.owner_username
+        current_username is None or current_username != wishlist.owner_username
     ):
         raise WishlistNotFound(uuid)
 

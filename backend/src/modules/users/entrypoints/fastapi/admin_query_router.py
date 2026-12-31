@@ -6,10 +6,12 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from src.config import settings
-from src.infrastructure.entrypoints.fastapi.dependencies import CurrentAdminDependency
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
+from src.modules.users.entrypoints.fastapi.dependencies import (
+    CurrentAdminDependency,
+)
 from src.modules.users.entrypoints.fastapi.schemas import AdminUserResponse
 from src.modules.users.queries import user_queries
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 users_admin_query_router = APIRouter(prefix="/admin/users", tags=["admin_user_queries"])
 

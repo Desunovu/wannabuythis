@@ -6,10 +6,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.config import settings
-from src.modules.users.application.access_tokens import create_access_token
 from src.modules.users.domain.model import User
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.modules.wishlists.domain.model import Wishlist
+from src.shared.application.access_tokens import create_access_token
 from src.shared.application.uow import UnitOfWork
 
 

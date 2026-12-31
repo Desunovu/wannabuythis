@@ -10,7 +10,6 @@ from starlette.requests import Request
 from starlette.status import HTTP_200_OK, HTTP_401_UNAUTHORIZED
 
 from src.config import settings
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
 from src.modules.users.application.commands import (
     ActivateUserWithToken,
     CreateUser,
@@ -26,6 +25,7 @@ from src.modules.users.entrypoints.fastapi.schemas import (
 )
 from src.shared.application.mediator import Mediator
 from src.shared.exceptions import TokenException
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 users_auth_router = APIRouter(prefix="/auth", tags=["auth"])
 

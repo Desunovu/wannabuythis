@@ -3,12 +3,14 @@ from dishka.integrations.fastapi import inject_sync
 from fastapi import APIRouter
 from starlette.status import HTTP_200_OK
 
-from src.infrastructure.entrypoints.fastapi.dependencies import CurrentAdminDependency
 from src.modules.users.application.commands import (
     ActivateUser,
     ChangeEmail,
     ChangePasswordWithoutOldPassword,
     DeactivateUser,
+)
+from src.modules.users.entrypoints.fastapi.dependencies import (
+    CurrentAdminDependency,
 )
 from src.modules.users.entrypoints.fastapi.schemas import (
     ChangeEmailRequest,

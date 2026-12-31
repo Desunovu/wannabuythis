@@ -1,7 +1,6 @@
 from urllib.parse import urlencode
 
 from src.config import settings
-from src.modules.users.application.access_tokens import create_access_token
 from src.modules.users.application.dto import TokenPair
 from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.application.refresh_token_service import RefreshTokenService
@@ -12,6 +11,7 @@ from src.modules.users.domain.model import User
 from src.modules.users.ports.activation_token_storage import ActivationTokenStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.shared.application.access_tokens import create_access_token
 
 
 def build_activation_link(username: str, token: str) -> str:

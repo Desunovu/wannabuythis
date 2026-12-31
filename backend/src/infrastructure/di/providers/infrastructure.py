@@ -3,14 +3,14 @@ from dishka import Provider, Scope, provide
 from sqlalchemy.orm import Session
 
 from src.config import settings
-from src.infrastructure.cache.redis.activation_token_storage import (
-    RedisActivationTokenStorage,
-)
-from src.infrastructure.cache.redis.email_change_code_storage import (
-    RedisEmailChangeCodeStorage,
-)
 from src.infrastructure.database.sqlalchemy.unit_of_work import SQLAlchemyUnitOfWork
 from src.infrastructure.notifications.email_notificator import EmailNotificator
+from src.modules.users.adapters.redis.activation_token_storage import (
+    RedisActivationTokenStorage,
+)
+from src.modules.users.adapters.redis.email_change_code_storage import (
+    RedisEmailChangeCodeStorage,
+)
 from src.modules.users.adapters.sqlalchemy.refresh_token_store import (
     SQLAlchemyRefreshTokenStore,
 )

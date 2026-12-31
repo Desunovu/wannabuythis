@@ -2,7 +2,7 @@ from slowapi import Limiter
 from starlette.requests import Request
 
 from src.config import settings
-from src.modules.users.application.access_tokens import decode_token
+from src.shared.application.access_tokens import decode_token
 from src.shared.exceptions import TokenException
 
 

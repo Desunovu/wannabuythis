@@ -4,12 +4,13 @@ from fastapi import APIRouter
 from starlette.requests import Request
 from starlette.status import HTTP_200_OK, HTTP_202_ACCEPTED
 
-from src.infrastructure.entrypoints.fastapi.dependencies import CurrentUserDependency
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
 from src.modules.users.application.commands import (
     ChangePasswordWithOldPassword,
     ConfirmEmailChange,
     RequestEmailChange,
+)
+from src.modules.users.entrypoints.fastapi.dependencies import (
+    CurrentUserDependency,
 )
 from src.modules.users.entrypoints.fastapi.schemas import (
     ChangeEmailRequest,
@@ -17,6 +18,7 @@ from src.modules.users.entrypoints.fastapi.schemas import (
     ConfirmEmailChangeRequest,
 )
 from src.shared.application.mediator import Mediator
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 users_command_router = APIRouter(prefix="/users/me", tags=["user_commands"])
 

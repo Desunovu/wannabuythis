@@ -2,9 +2,11 @@ from dishka.integrations.fastapi import inject_sync
 from fastapi import APIRouter
 from starlette.requests import Request
 
-from src.infrastructure.entrypoints.fastapi.dependencies import CurrentUserDependency
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
+from src.modules.users.entrypoints.fastapi.dependencies import (
+    CurrentUserDependency,
+)
 from src.modules.users.entrypoints.fastapi.schemas import UserResponse
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 users_query_router = APIRouter(prefix="/users", tags=["user_queries"])
 

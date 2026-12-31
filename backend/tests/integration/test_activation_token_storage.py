@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from fakeredis import FakeRedis
 
-from src.infrastructure.cache.redis.activation_token_storage import (
+from src.modules.users.adapters.redis.activation_token_storage import (
     RedisActivationTokenStorage,
 )
 

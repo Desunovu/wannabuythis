@@ -5,11 +5,6 @@ from fastapi import APIRouter
 from starlette.requests import Request
 from starlette.status import HTTP_200_OK
 
-from src.infrastructure.entrypoints.fastapi.dependencies import (
-    CurrentUserDependency,
-    WishlistOwnerDependency,
-)
-from src.infrastructure.entrypoints.fastapi.limiter import limiter
 from src.modules.wishlists.application.commands import (
     AddWishlistItem,
     ArchiveWishlist,
@@ -21,6 +16,10 @@ from src.modules.wishlists.application.commands import (
     RemoveWishlistItem,
     UnarchiveWishlist,
 )
+from src.modules.wishlists.entrypoints.fastapi.dependencies import (
+    CurrentUsernameDependency,
+    WishlistOwnerDependency,
+)
 from src.modules.wishlists.entrypoints.fastapi.schemas import (
     AddWishlistItemRequest,
     ChangeWishlistNameRequest,
@@ -30,6 +29,7 @@ from src.modules.wishlists.entrypoints.fastapi.schemas import (
     SetWishlistItemStatusRequest,
 )
 from src.shared.application.mediator import Mediator
+from src.shared.infrastructure.fastapi.limiter import limiter
 
 wishlists_command_router = APIRouter(prefix="/wishlists", tags=["wishlist_commands"])
 
@@ -40,12 +40,12 @@ wishlists_command_router = APIRouter(prefix="/wishlists", tags=["wishlist_comman
 def create_wishlist(
     request: Request,
     wishlist_data: CreateWishlistRequest,
-    current_user: CurrentUserDependency,
+    current_username: CurrentUsernameDependency,
     mediator: FromDishka[Mediator],
 ):
     mediator.handle(
         CreateWishlist(
-            owner_username=current_user.username,
+            owner_username=current_username,
             name=wishlist_data.wishlist_name,
             is_public=wishlist_data.is_public,
         )
