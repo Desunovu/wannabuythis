@@ -1,3 +1,5 @@
+from typing import cast
+
 import pytest
 
 from src.modules.users.ports.activation_token_storage import (
@@ -8,6 +10,7 @@ from src.modules.users.ports.refresh_token_store import RefreshTokenStore
 from src.shared.application.mediator import Mediator
 from src.shared.application.uow import UnitOfWork
 from tests.di.container import create_unit_test_container
+from tests.fakes import FakeActivationTokenStorage
 
 
 @pytest.fixture
@@ -39,8 +42,11 @@ def refresh_token_store(unit_test_request_container) -> RefreshTokenStore:
 
 
 @pytest.fixture
-def activation_token_storage(unit_test_container) -> ActivationTokenStorage:
-    return unit_test_container.get(ActivationTokenStorage)
+def activation_token_storage(unit_test_container) -> FakeActivationTokenStorage:
+    return cast(
+        FakeActivationTokenStorage,
+        unit_test_container.get(ActivationTokenStorage),
+    )
 
 
 @pytest.fixture

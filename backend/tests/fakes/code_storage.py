@@ -10,6 +10,7 @@ from src.modules.users.ports.email_change_code_storage import (
 class FakeActivationTokenStorage(ActivationTokenStorage):
     def __init__(self):
         self._activation_tokens: dict[str, str] = {}
+        self._resend_cooldowns: set[str] = set()
         self.delete_error: Exception | None = None
 
     def get_activation_token(self, username: str) -> None | str:
@@ -22,6 +23,15 @@ class FakeActivationTokenStorage(ActivationTokenStorage):
         if self.delete_error is not None:
             raise self.delete_error
         self._activation_tokens.pop(username, None)
+
+    def try_acquire_resend_cooldown(self, username: str) -> bool:
+        if username in self._resend_cooldowns:
+            return False
+        self._resend_cooldowns.add(username)
+        return True
+
+    def expire_resend_cooldown(self, username: str) -> None:
+        self._resend_cooldowns.discard(username)
 
 
 class FakeEmailChangeCodeStorage(EmailChangeCodeStorage):

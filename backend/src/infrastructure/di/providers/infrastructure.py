@@ -51,6 +51,7 @@ class InfrastructureProvider(Provider):
         return RedisActivationTokenStorage(
             redis_client=redis_client,
             activation_token_lifetime=settings.activation_token_lifetime,
+            resend_cooldown=settings.activation_resend_cooldown,
         )
 
     @provide(scope=Scope.APP)

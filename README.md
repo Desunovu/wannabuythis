@@ -10,7 +10,7 @@ A self-hosted wishlist app for organizing items by occasion. Users create privat
 
 ## Architecture
 
-The frontend is React, TypeScript, and Vite. The backend is FastAPI with SQLAlchemy; PostgreSQL stores application data, while Redis supports activation tokens, verification codes, and rate limiting. Traefik routes browser traffic and `/api/*` requests. Backend modules use a modular-monolith structure, and the frontend API types are generated from OpenAPI. See [the architecture notes](docs/architecture.md) for the request flow and trade-offs.
+The frontend is React, TypeScript, and Vite. The backend is FastAPI with SQLAlchemy; PostgreSQL stores application data, while Redis supports activation tokens, activation resend cooldowns, verification codes, and rate limiting. Traefik routes browser traffic and `/api/*` requests. Backend modules use a modular-monolith structure, and the frontend API types are generated from OpenAPI. See [the architecture notes](docs/architecture.md) for the request flow and trade-offs.
 
 ## Run locally
 

@@ -319,6 +319,35 @@ class TestFastAPIUsersAuthRoutes:
         )
         assert response.status_code == 200
 
+    def test_resend_activation_link_is_neutral_for_active_user(
+        self, client_with_user, user
+    ):
+        response = client_with_user.post(
+            url=AUTH_RESEND_ACTIVATION_URL, json={"username": user.username}
+        )
+        assert response.status_code == 200
+
+    def test_resend_activation_link_repeats_are_neutral_and_cooldown(
+        self, client_with_deactivated_user, deactivated_user
+    ):
+        storage = client_with_deactivated_user.app.state.dishka_container.get(
+            ActivationTokenStorage
+        )
+        body = {"username": deactivated_user.username}
+        first = client_with_deactivated_user.post(
+            url=AUTH_RESEND_ACTIVATION_URL, json=body
+        )
+        first_token = storage.get_activation_token(deactivated_user.username)
+        assert first.status_code == 200
+        assert first_token is not None
+
+        second = client_with_deactivated_user.post(
+            url=AUTH_RESEND_ACTIVATION_URL, json=body
+        )
+
+        assert second.status_code == 200
+        assert storage.get_activation_token(deactivated_user.username) == first_token
+
 
 class TestFastAPIUsersCommandRoutes:
     def test_change_password(

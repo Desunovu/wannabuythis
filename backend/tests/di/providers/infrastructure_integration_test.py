@@ -22,6 +22,7 @@ class IntegrationTestInfrastructureProvider(Provider):
         return RedisActivationTokenStorage(
             redis_client=FakeRedis(),
             activation_token_lifetime=settings.activation_token_lifetime,
+            resend_cooldown=settings.activation_resend_cooldown,
         )
 
     @provide(scope=Scope.APP)

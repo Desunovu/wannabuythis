@@ -1004,6 +1004,59 @@ class TestResendActivationToken:
         assert token is not None
         assert token != "old-token"
 
+    def test_resend_activation_token_respects_cooldown(
+        self, caplog, mediator, uow, deactivated_user, activation_token_storage
+    ):
+        caplog.set_level(logging.INFO)
+        uow.user_repository.add(deactivated_user)
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
+        first_token = activation_token_storage.get_activation_token(
+            deactivated_user.username
+        )
+        caplog.clear()
+
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
+
+        assert "Fake email notificator" not in caplog.text
+        assert (
+            activation_token_storage.get_activation_token(deactivated_user.username)
+            == first_token
+        )
+
+    def test_resend_activation_token_cooldown_ignores_case(
+        self, caplog, mediator, uow, deactivated_user, activation_token_storage
+    ):
+        caplog.set_level(logging.INFO)
+        uow.user_repository.add(deactivated_user)
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
+        caplog.clear()
+
+        mediator.handle(
+            ResendActivationToken(username=f" {deactivated_user.username.upper()} ")
+        )
+
+        assert "Fake email notificator" not in caplog.text
+
+    def test_resend_activation_token_after_cooldown_expires(
+        self, caplog, mediator, uow, deactivated_user, activation_token_storage
+    ):
+        caplog.set_level(logging.INFO)
+        uow.user_repository.add(deactivated_user)
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
+        first_token = activation_token_storage.get_activation_token(
+            deactivated_user.username
+        )
+        caplog.clear()
+        activation_token_storage.expire_resend_cooldown(deactivated_user.username)
+
+        mediator.handle(ResendActivationToken(username=deactivated_user.username))
+
+        assert deactivated_user.email in caplog.text
+        assert (
+            activation_token_storage.get_activation_token(deactivated_user.username)
+            != first_token
+        )
+
     def test_resend_activation_token_non_existing_user(self, caplog, mediator):
         caplog.set_level(logging.INFO)
 

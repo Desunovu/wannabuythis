@@ -319,11 +319,15 @@ def handle_resend_activation_token(
     notificator: FromDishka[Notificator],
     activation_token_storage: FromDishka[ActivationTokenStorage],
 ):
+    username = normalize_username(command.username)
     with uow:
         try:
-            user = uow.user_repository.get_inactive_user(command.username)
+            user = uow.user_repository.get_inactive_user(username)
         except (UserNotFound, UserActive):
             return
+
+    if not activation_token_storage.try_acquire_resend_cooldown(username):
+        return
 
     handler_utils.send_new_activation_token(
         user=user,

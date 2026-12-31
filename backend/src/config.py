@@ -100,6 +100,12 @@ class Settings(BaseSettings):
         le=1440,
         description="Email change code lifetime in minutes",
     )
+    activation_resend_cooldown_in_minutes: int = Field(
+        default=3,
+        ge=1,
+        le=60,
+        description="Minimum interval between activation emails for one user in minutes",
+    )
 
     # Redis configuration
     redis_host: str = Field(default="localhost", description="Redis host")
@@ -209,6 +215,11 @@ class Settings(BaseSettings):
     def email_change_code_lifetime(self) -> datetime.timedelta:
         """Get email change code lifetime as timedelta."""
         return datetime.timedelta(minutes=self.email_change_code_lifetime_in_minutes)
+
+    @property
+    def activation_resend_cooldown(self) -> datetime.timedelta:
+        """Get activation email resend cooldown as timedelta."""
+        return datetime.timedelta(minutes=self.activation_resend_cooldown_in_minutes)
 
     @property
     def is_production(self) -> bool:

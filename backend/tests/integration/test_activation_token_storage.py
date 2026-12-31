@@ -7,9 +7,14 @@ from src.infrastructure.cache.redis.activation_token_storage import (
 )
 
 
-def _make_storage(ttl: timedelta = timedelta(hours=1)) -> RedisActivationTokenStorage:
+def _make_storage(
+    ttl: timedelta = timedelta(hours=1),
+    resend_cooldown: timedelta = timedelta(minutes=3),
+) -> RedisActivationTokenStorage:
     return RedisActivationTokenStorage(
-        redis_client=FakeRedis(), activation_token_lifetime=ttl
+        redis_client=FakeRedis(),
+        activation_token_lifetime=ttl,
+        resend_cooldown=resend_cooldown,
     )
 
 
@@ -32,3 +37,21 @@ def test_resend_overwrites_previous_token():
     storage.save_activation_token("alice", "token-1")
     storage.save_activation_token("alice", "token-2")
     assert storage.get_activation_token("alice") == "token-2"
+
+
+def test_resend_cooldown_is_acquired_once_with_ttl():
+    storage = _make_storage(resend_cooldown=timedelta(minutes=3))
+
+    assert storage.try_acquire_resend_cooldown("alice") is True
+    assert storage.try_acquire_resend_cooldown("alice") is False
+    assert storage.try_acquire_resend_cooldown("bob") is True
+    assert 0 < storage.redis_client.ttl("activation:resend-cooldown:alice") <= 180
+
+
+def test_resend_cooldown_can_be_acquired_after_expiry():
+    storage = _make_storage(resend_cooldown=timedelta(minutes=3))
+    assert storage.try_acquire_resend_cooldown("alice") is True
+
+    storage.redis_client.delete("activation:resend-cooldown:alice")
+
+    assert storage.try_acquire_resend_cooldown("alice") is True
