@@ -8,6 +8,7 @@ from sqlalchemy import Connection, Engine, event
 from sqlalchemy.exc import InvalidRequestError
 
 from src.modules.users.domain.model import User
+from src.modules.users.ports.user_repository import UserRepository
 from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
@@ -16,6 +17,7 @@ from src.modules.wishlists.domain.model import (
     WishlistItem,
 )
 from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.modules.wishlists.queries import wishlist_queries
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.username import Username
@@ -45,15 +47,20 @@ def make_wishlist(
 
 
 def seed_owned_wishlists(
-    uow: UnitOfWork, user: User, *, count: int = 1
+    uow: UnitOfWork,
+    user_repository: UserRepository,
+    wishlist_repository: WishlistRepository,
+    user: User,
+    *,
+    count: int = 1,
 ) -> list[Wishlist]:
     wishlists = [
         make_wishlist(user.username, f"wishlist {index}") for index in range(count)
     ]
     with uow:
-        uow.user_repository.add(user)
+        user_repository.add(user)
         for wishlist in wishlists:
-            uow.wishlist_repository.add(wishlist)
+            wishlist_repository.add(wishlist)
         uow.commit()
     return wishlists
 
@@ -75,9 +82,16 @@ def capture_selects(bind: Engine | Connection) -> Iterator[list[str]]:
 
 class TestWishlistQueries:
     def test_list_query_loads_items_with_two_selects(
-        self, sqlalchemy_uow, db_session, user
+        self,
+        sqlalchemy_uow,
+        user_repository,
+        wishlist_repository,
+        db_session,
+        user,
     ):
-        seed_owned_wishlists(sqlalchemy_uow, user, count=3)
+        seed_owned_wishlists(
+            sqlalchemy_uow, user_repository, wishlist_repository, user, count=3
+        )
 
         with capture_selects(db_session.get_bind()) as select_statements:
             wishlists = wishlist_queries.get_all_wishlists_by_username(
@@ -98,8 +112,12 @@ class TestWishlistQueries:
 
 
 class TestWishlistOwnerQuery:
-    def test_returns_owner_username(self, sqlalchemy_uow, db_session, user):
-        wishlist = seed_owned_wishlists(sqlalchemy_uow, user)[0]
+    def test_returns_owner_username(
+        self, sqlalchemy_uow, user_repository, wishlist_repository, db_session, user
+    ):
+        wishlist = seed_owned_wishlists(
+            sqlalchemy_uow, user_repository, wishlist_repository, user
+        )[0]
 
         assert (
             wishlist_queries.get_wishlist_owner_username(db_session, wishlist.uuid)

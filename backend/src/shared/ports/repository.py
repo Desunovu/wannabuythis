@@ -1,13 +1,18 @@
 import abc
 from collections.abc import Hashable, Iterable
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from src.shared.domain.aggregates import AggregateRoot
 
+if TYPE_CHECKING:
+    from src.shared.application.uow import UnitOfWork
+
 
 class BaseRepository[T: AggregateRoot](abc.ABC):
-    def __init__(self):
+    def __init__(self, uow: "UnitOfWork"):
         self._seen: dict[Hashable, T] = {}
+        # Self-registration keeps event collection in sync with injected repositories.
+        uow.register_repository(self)
 
     @abc.abstractmethod
     def _get(self, identifier, /, *, for_update: bool = True) -> T: ...

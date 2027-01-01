@@ -1,8 +1,6 @@
 import ast
 from pathlib import Path
 
-import pytest
-
 SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
 
 
@@ -78,8 +76,5 @@ def test_modules_do_not_import_other_modules_or_infrastructure():
     assert _module_boundary_violations() == []
 
 
-@pytest.mark.skip(
-    reason="Enable after TASK-36: shared UnitOfWork still references module ports"
-)
 def test_shared_does_not_import_modules_or_infrastructure():
     assert _shared_boundary_violations() == []

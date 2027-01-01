@@ -140,6 +140,8 @@ class TestFastAPIUsersAuthRoutes:
         }
         response = client.post(url=AUTH_REGISTER_URL, data=form_data)
         assert response.status_code == 200
+        storage = client.app.state.dishka_container.get(ActivationTokenStorage)
+        assert storage.get_activation_token("username") is not None
 
     def test_register_invalid_email(self, client, valid_password):
         form_data = {

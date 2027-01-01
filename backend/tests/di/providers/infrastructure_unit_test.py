@@ -6,6 +6,8 @@ from src.modules.users.ports.activation_token_storage import (
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.modules.users.ports.user_repository import UserRepository
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.shared.application.uow import UnitOfWork
 from tests.fakes import (
     FakeActivationTokenStorage,
@@ -13,10 +15,20 @@ from tests.fakes import (
     FakeEmailNotificator,
     FakeRefreshTokenStore,
     FakeUnitOfWork,
+    FakeUserRepository,
+    FakeWishlistRepository,
 )
 
 
 class UnitTestInfrastructureProvider(Provider):
+    @provide(scope=Scope.REQUEST)
+    def get_user_repository(self, uow: UnitOfWork) -> UserRepository:
+        return FakeUserRepository(uow)
+
+    @provide(scope=Scope.REQUEST)
+    def get_wishlist_repository(self, uow: UnitOfWork) -> WishlistRepository:
+        return FakeWishlistRepository(uow)
+
     @provide(scope=Scope.REQUEST)
     def get_uow(self) -> UnitOfWork:
         return FakeUnitOfWork()

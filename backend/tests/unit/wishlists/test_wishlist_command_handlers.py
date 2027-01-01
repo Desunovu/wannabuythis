@@ -36,24 +36,28 @@ from src.modules.wishlists.domain.names import WishlistItemName
 
 
 class TestCreateWishlist:
-    def test_create_private_wishlist(self, mediator, uow, user, wishlist_name):
-        uow.user_repository.add(user)
+    def test_create_private_wishlist(
+        self, mediator, user_repository, wishlist_repository, user, wishlist_name
+    ):
+        user_repository.add(user)
         mediator.handle(
             CreateWishlist(
                 owner_username=user.username, name=wishlist_name, is_public=False
             )
         )
-        assert len(uow.wishlist_repository.list_all()) == 1
-        assert uow.wishlist_repository.list_all()[0].is_public is False
+        assert len(wishlist_repository.list_all()) == 1
+        assert wishlist_repository.list_all()[0].is_public is False
 
-    def test_create_public_wishlist(self, mediator, uow, user, wishlist_name):
-        uow.user_repository.add(user)
+    def test_create_public_wishlist(
+        self, mediator, user_repository, wishlist_repository, user, wishlist_name
+    ):
+        user_repository.add(user)
         mediator.handle(
             CreateWishlist(
                 owner_username=user.username, name=wishlist_name, is_public=True
             )
         )
-        assert uow.wishlist_repository.list_all()[0].is_public is True
+        assert wishlist_repository.list_all()[0].is_public is True
 
     def test_create_wishlist_with_invalid_user(self, mediator, wishlist_name):
         with pytest.raises(UserNotFound):
@@ -65,8 +69,10 @@ class TestCreateWishlist:
                 )
             )
 
-    def test_create_wishlist_normalizes_name(self, mediator, uow, user):
-        uow.user_repository.add(user)
+    def test_create_wishlist_normalizes_name(
+        self, mediator, user_repository, wishlist_repository, user
+    ):
+        user_repository.add(user)
         mediator.handle(
             CreateWishlist(
                 owner_username=user.username,
@@ -74,13 +80,13 @@ class TestCreateWishlist:
                 is_public=False,
             )
         )
-        assert uow.wishlist_repository.list_all()[0].name == "Birthday"
+        assert wishlist_repository.list_all()[0].name == "Birthday"
 
     @pytest.mark.parametrize(
         "name", ["", "   ", "a" * (settings.wishlists_name_max_length + 1)]
     )
-    def test_create_wishlist_invalid_name(self, mediator, uow, user, name):
-        uow.user_repository.add(user)
+    def test_create_wishlist_invalid_name(self, mediator, user_repository, user, name):
+        user_repository.add(user)
         with pytest.raises(InvalidWishlistName):
             mediator.handle(
                 CreateWishlist(
@@ -92,8 +98,10 @@ class TestCreateWishlist:
 
 
 class TestChangeWishlistName:
-    def test_change_wishlist_name(self, mediator, uow, wishlist, wishlist_new_name):
-        uow.wishlist_repository.add(wishlist)
+    def test_change_wishlist_name(
+        self, mediator, wishlist_repository, wishlist, wishlist_new_name
+    ):
+        wishlist_repository.add(wishlist)
         mediator.handle(
             ChangeWishlistName(uuid=wishlist.uuid, new_name=wishlist_new_name)
         )
@@ -107,16 +115,20 @@ class TestChangeWishlistName:
                 ChangeWishlistName(uuid=uuid.uuid4(), new_name=wishlist_new_name)
             )
 
-    def test_change_wishlist_name_normalizes_name(self, mediator, uow, wishlist):
-        uow.wishlist_repository.add(wishlist)
+    def test_change_wishlist_name_normalizes_name(
+        self, mediator, wishlist_repository, wishlist
+    ):
+        wishlist_repository.add(wishlist)
         mediator.handle(ChangeWishlistName(uuid=wishlist.uuid, new_name="  Renamed  "))
         assert wishlist.name == "Renamed"
 
     @pytest.mark.parametrize(
         "name", ["", "   ", "a" * (settings.wishlists_name_max_length + 1)]
     )
-    def test_change_wishlist_name_invalid_name(self, mediator, uow, wishlist, name):
-        uow.wishlist_repository.add(wishlist)
+    def test_change_wishlist_name_invalid_name(
+        self, mediator, wishlist_repository, wishlist, name
+    ):
+        wishlist_repository.add(wishlist)
         original_name = wishlist.name
         with pytest.raises(InvalidWishlistName):
             mediator.handle(ChangeWishlistName(uuid=wishlist.uuid, new_name=name))
@@ -124,8 +136,8 @@ class TestChangeWishlistName:
 
 
 class TestAddWishlistItem:
-    def test_add_wishlist_item(self, mediator, uow, wishlist):
-        uow.wishlist_repository.add(wishlist)
+    def test_add_wishlist_item(self, mediator, wishlist_repository, wishlist):
+        wishlist_repository.add(wishlist)
         mediator.handle(
             AddWishlistItem(
                 wishlist_uuid=wishlist.uuid,
@@ -149,8 +161,10 @@ class TestAddWishlistItem:
                 )
             )
 
-    def test_add_wishlist_item_normalizes_name(self, mediator, uow, wishlist):
-        uow.wishlist_repository.add(wishlist)
+    def test_add_wishlist_item_normalizes_name(
+        self, mediator, wishlist_repository, wishlist
+    ):
+        wishlist_repository.add(wishlist)
         mediator.handle(
             AddWishlistItem(
                 wishlist_uuid=wishlist.uuid,
@@ -165,8 +179,10 @@ class TestAddWishlistItem:
     @pytest.mark.parametrize(
         "name", ["", "   ", "a" * (settings.wishlists_item_name_max_length + 1)]
     )
-    def test_add_wishlist_item_invalid_name(self, mediator, uow, wishlist, name):
-        uow.wishlist_repository.add(wishlist)
+    def test_add_wishlist_item_invalid_name(
+        self, mediator, wishlist_repository, wishlist, name
+    ):
+        wishlist_repository.add(wishlist)
         with pytest.raises(InvalidWishlistItemName):
             mediator.handle(
                 AddWishlistItem(
@@ -182,9 +198,9 @@ class TestAddWishlistItem:
         "quantity", [0, -1, settings.wishlists_item_quantity_max + 1]
     )
     def test_add_wishlist_item_with_invalid_quantity(
-        self, mediator, uow, wishlist, quantity
+        self, mediator, wishlist_repository, wishlist, quantity
     ):
-        uow.wishlist_repository.add(wishlist)
+        wishlist_repository.add(wishlist)
         with pytest.raises(WishlistItemQuantityInvalid):
             mediator.handle(
                 AddWishlistItem(
@@ -196,17 +212,21 @@ class TestAddWishlistItem:
                 )
             )
 
-    def test_add_wishlist_item_below_items_limit(self, mediator, uow, wishlist):
+    def test_add_wishlist_item_below_items_limit(
+        self, mediator, wishlist_repository, wishlist
+    ):
         self._fill_wishlist(wishlist, settings.wishlists_items_max_count - 1)
-        uow.wishlist_repository.add(wishlist)
+        wishlist_repository.add(wishlist)
 
         mediator.handle(self._add_apple_command(wishlist))
 
         assert len(wishlist.items) == settings.wishlists_items_max_count
 
-    def test_add_wishlist_item_at_items_limit_rejected(self, mediator, uow, wishlist):
+    def test_add_wishlist_item_at_items_limit_rejected(
+        self, mediator, wishlist_repository, wishlist
+    ):
         self._fill_wishlist(wishlist, settings.wishlists_items_max_count)
-        uow.wishlist_repository.add(wishlist)
+        wishlist_repository.add(wishlist)
 
         with pytest.raises(WishlistItemsLimitExceeded, match=str(wishlist.uuid)):
             mediator.handle(self._add_apple_command(wishlist))
@@ -237,8 +257,10 @@ class TestAddWishlistItem:
 
 
 class TestRemoveWishlistItem:
-    def test_remove_wishlist_item(self, mediator, uow, populated_wishlist):
-        uow.wishlist_repository.add(populated_wishlist)
+    def test_remove_wishlist_item(
+        self, mediator, wishlist_repository, populated_wishlist
+    ):
+        wishlist_repository.add(populated_wishlist)
         item_to_remove = populated_wishlist.items[0]
         mediator.handle(
             RemoveWishlistItem(
@@ -256,9 +278,9 @@ class TestRemoveWishlistItem:
             )
 
     def test_remove_wishlist_item_non_existing_wishlist_item(
-        self, populated_wishlist, mediator, uow
+        self, populated_wishlist, mediator, wishlist_repository
     ):
-        uow.wishlist_repository.add(populated_wishlist)
+        wishlist_repository.add(populated_wishlist)
         with pytest.raises(WishlistItemNotFound):
             mediator.handle(
                 RemoveWishlistItem(
@@ -269,9 +291,9 @@ class TestRemoveWishlistItem:
 
 class TestMarkWishlistItemAsPurchased:
     def test_mark_wishlist_item_as_purchased(
-        self, mediator, uow, populated_wishlist, apple_item
+        self, mediator, wishlist_repository, populated_wishlist, apple_item
     ):
-        uow.wishlist_repository.add(populated_wishlist)
+        wishlist_repository.add(populated_wishlist)
         command = MarkWishlistItemAsPurchased(
             wishlist_uuid=populated_wishlist.uuid,
             item_uuid=apple_item.uuid,
@@ -282,9 +304,9 @@ class TestMarkWishlistItemAsPurchased:
         assert apple_item.is_purchased is True
 
     def test_already_purchased_wishlist_item(
-        self, mediator, uow, populated_wishlist, purchased_banana_item
+        self, mediator, wishlist_repository, populated_wishlist, purchased_banana_item
     ):
-        uow.wishlist_repository.add(populated_wishlist)
+        wishlist_repository.add(populated_wishlist)
         command = MarkWishlistItemAsPurchased(
             wishlist_uuid=populated_wishlist.uuid,
             item_uuid=purchased_banana_item.uuid,
@@ -302,8 +324,10 @@ class TestMarkWishlistItemAsPurchased:
                 )
             )
 
-    def test_non_existing_wishlist_item(self, mediator, uow, populated_wishlist):
-        uow.wishlist_repository.add(populated_wishlist)
+    def test_non_existing_wishlist_item(
+        self, mediator, wishlist_repository, populated_wishlist
+    ):
+        wishlist_repository.add(populated_wishlist)
         with pytest.raises(WishlistItemNotFound):
             mediator.handle(
                 MarkWishlistItemAsPurchased(
@@ -315,9 +339,9 @@ class TestMarkWishlistItemAsPurchased:
 
 class TestMarkWishlistItemAsNotPurchased:
     def test_mark_wishlist_item_as_not_purchased(
-        self, mediator, uow, populated_wishlist, purchased_banana_item
+        self, mediator, wishlist_repository, populated_wishlist, purchased_banana_item
     ):
-        uow.wishlist_repository.add(populated_wishlist)
+        wishlist_repository.add(populated_wishlist)
         command = MarkWishlistItemAsNotPurchased(
             wishlist_uuid=populated_wishlist.uuid,
             item_uuid=purchased_banana_item.uuid,
@@ -328,9 +352,9 @@ class TestMarkWishlistItemAsNotPurchased:
         assert purchased_banana_item.is_purchased is False
 
     def test_not_purchased_wishlist_item(
-        self, mediator, uow, populated_wishlist, apple_item
+        self, mediator, wishlist_repository, populated_wishlist, apple_item
     ):
-        uow.wishlist_repository.add(populated_wishlist)
+        wishlist_repository.add(populated_wishlist)
         command = MarkWishlistItemAsNotPurchased(
             wishlist_uuid=populated_wishlist.uuid,
             item_uuid=apple_item.uuid,
@@ -348,8 +372,10 @@ class TestMarkWishlistItemAsNotPurchased:
                 )
             )
 
-    def test_non_existing_wishlist_item(self, mediator, uow, populated_wishlist):
-        uow.wishlist_repository.add(populated_wishlist)
+    def test_non_existing_wishlist_item(
+        self, mediator, wishlist_repository, populated_wishlist
+    ):
+        wishlist_repository.add(populated_wishlist)
         command = MarkWishlistItemAsNotPurchased(
             wishlist_uuid=populated_wishlist.uuid,
             item_uuid=uuid.uuid4(),
@@ -360,8 +386,8 @@ class TestMarkWishlistItemAsNotPurchased:
 
 
 class TestArchiveWishlist:
-    def test_archive_wishlist(self, mediator, uow, wishlist):
-        uow.wishlist_repository.add(wishlist)
+    def test_archive_wishlist(self, mediator, wishlist_repository, wishlist):
+        wishlist_repository.add(wishlist)
         mediator.handle(ArchiveWishlist(uuid=wishlist.uuid))
         assert wishlist.is_archived is True
 
@@ -369,22 +395,26 @@ class TestArchiveWishlist:
         with pytest.raises(WishlistNotFound):
             mediator.handle(ArchiveWishlist(uuid=uuid.uuid4()))
 
-    def test_archive_wishlist_already_archived(self, mediator, uow, archived_wishlist):
-        uow.wishlist_repository.add(archived_wishlist)
+    def test_archive_wishlist_already_archived(
+        self, mediator, wishlist_repository, archived_wishlist
+    ):
+        wishlist_repository.add(archived_wishlist)
         with pytest.raises(WishlistAlreadyArchived):
             mediator.handle(ArchiveWishlist(uuid=archived_wishlist.uuid))
 
-    def test_archive_wishlist_makes_it_private(self, mediator, uow, wishlist):
+    def test_archive_wishlist_makes_it_private(
+        self, mediator, wishlist_repository, wishlist
+    ):
         wishlist.is_public = True
-        uow.wishlist_repository.add(wishlist)
+        wishlist_repository.add(wishlist)
         mediator.handle(ArchiveWishlist(uuid=wishlist.uuid))
         assert wishlist.is_archived is True
         assert wishlist.is_public is False
 
 
 class TestUnarchiveWishlist:
-    def test_unarchive_wishlist(self, mediator, uow, archived_wishlist):
-        uow.wishlist_repository.add(archived_wishlist)
+    def test_unarchive_wishlist(self, mediator, wishlist_repository, archived_wishlist):
+        wishlist_repository.add(archived_wishlist)
         mediator.handle(UnarchiveWishlist(uuid=archived_wishlist.uuid))
         assert archived_wishlist.is_archived is False
 
@@ -392,22 +422,26 @@ class TestUnarchiveWishlist:
         with pytest.raises(WishlistNotFound):
             mediator.handle(UnarchiveWishlist(uuid=uuid.uuid4()))
 
-    def test_unarchive_wishlist_not_archived(self, mediator, uow, wishlist):
-        uow.wishlist_repository.add(wishlist)
+    def test_unarchive_wishlist_not_archived(
+        self, mediator, wishlist_repository, wishlist
+    ):
+        wishlist_repository.add(wishlist)
         with pytest.raises(WishlistNotArchived):
             mediator.handle(UnarchiveWishlist(uuid=wishlist.uuid))
 
 
 class TestChangeWishlistVisibility:
-    def test_change_wishlist_visibility(self, mediator, uow, wishlist):
-        uow.wishlist_repository.add(wishlist)
+    def test_change_wishlist_visibility(self, mediator, wishlist_repository, wishlist):
+        wishlist_repository.add(wishlist)
         assert wishlist.is_public is False
         mediator.handle(ChangeWishlistVisibility(uuid=wishlist.uuid, is_public=True))
         assert wishlist.is_public is True
 
-    def test_change_wishlist_visibility_to_private(self, mediator, uow, wishlist):
+    def test_change_wishlist_visibility_to_private(
+        self, mediator, wishlist_repository, wishlist
+    ):
         wishlist.is_public = True
-        uow.wishlist_repository.add(wishlist)
+        wishlist_repository.add(wishlist)
         mediator.handle(ChangeWishlistVisibility(uuid=wishlist.uuid, is_public=False))
         assert wishlist.is_public is False
 
@@ -416,9 +450,9 @@ class TestChangeWishlistVisibility:
             mediator.handle(ChangeWishlistVisibility(uuid=uuid.uuid4(), is_public=True))
 
     def test_change_wishlist_visibility_on_archived_rejected(
-        self, mediator, uow, archived_wishlist
+        self, mediator, wishlist_repository, archived_wishlist
     ):
-        uow.wishlist_repository.add(archived_wishlist)
+        wishlist_repository.add(archived_wishlist)
         with pytest.raises(WishlistAlreadyArchived):
             mediator.handle(
                 ChangeWishlistVisibility(uuid=archived_wishlist.uuid, is_public=True)

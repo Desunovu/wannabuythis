@@ -68,7 +68,7 @@ def _assert_refresh_token_revoked(refresh_token_store, raw_token):
 
 
 class TestCreateUser:
-    def test_create_user(self, mediator, uow, valid_password):
+    def test_create_user(self, mediator, user_repository, valid_password):
         mediator.handle(
             CreateUser(
                 username="testuser",
@@ -76,7 +76,19 @@ class TestCreateUser:
                 password=valid_password,
             )
         )
-        assert uow.user_repository.get("testuser") is not None
+        assert user_repository.get("testuser") is not None
+
+    def test_create_user_dispatches_user_created_event(
+        self, mediator, valid_password, activation_token_storage
+    ):
+        mediator.handle(
+            CreateUser(
+                username="testuser",
+                email="testemail@example.com",
+                password=valid_password,
+            )
+        )
+        assert activation_token_storage.get_activation_token("testuser") is not None
 
     def test_create_user_invalid_password(self, mediator, invalid_password):
         with pytest.raises(PasswordValidationError):
@@ -89,9 +101,9 @@ class TestCreateUser:
             )
 
     def test_create_user_with_existing_username_ignoring_case(
-        self, mediator, uow, user, valid_password
+        self, mediator, user_repository, user, valid_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         with pytest.raises(UserExists):
             mediator.handle(
                 CreateUser(
@@ -140,7 +152,7 @@ class TestCreateUser:
             )
 
     def test_create_user_accepts_username_at_max_length(
-        self, mediator, uow, valid_password
+        self, mediator, user_repository, valid_password
     ):
         # The raw value is longer than the limit, but trimming happens first.
         username = "  " + "a" * 29 + "  "
@@ -151,11 +163,13 @@ class TestCreateUser:
                 password=valid_password,
             )
         )
-        user = uow.user_repository.get("a" * 29)
+        user = user_repository.get("a" * 29)
         assert user is not None
         assert user.username == "a" * 29
 
-    def test_create_user_canonicalizes_username(self, mediator, uow, valid_password):
+    def test_create_user_canonicalizes_username(
+        self, mediator, user_repository, valid_password
+    ):
         mediator.handle(
             CreateUser(
                 username="  MixedCaseUser  ",
@@ -163,11 +177,13 @@ class TestCreateUser:
                 password=valid_password,
             )
         )
-        user = uow.user_repository.get("mixedcaseuser")
+        user = user_repository.get("mixedcaseuser")
         assert user is not None
         assert user.username == "mixedcaseuser"
 
-    def test_create_user_canonicalizes_email(self, mediator, uow, valid_password):
+    def test_create_user_canonicalizes_email(
+        self, mediator, user_repository, valid_password
+    ):
         mediator.handle(
             CreateUser(
                 username="testuser",
@@ -175,12 +191,12 @@ class TestCreateUser:
                 password=valid_password,
             )
         )
-        assert uow.user_repository.get("testuser").email == "foo.bar@example.com"
+        assert user_repository.get("testuser").email == "foo.bar@example.com"
 
     def test_create_user_with_existing_email_ignoring_case(
-        self, mediator, uow, user, valid_password
+        self, mediator, user_repository, user, valid_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         with pytest.raises(UserEmailExists):
             mediator.handle(
                 CreateUser(
@@ -201,28 +217,30 @@ class TestBootstrapAdmin:
             BootstrapAdmin(username=username, email=email, password=password)
         )
 
-    def test_creates_active_superuser(self, mediator, uow, valid_password):
+    def test_creates_active_superuser(self, mediator, user_repository, valid_password):
         self._create_admin(mediator, valid_password)
 
-        user = uow.user_repository.get("admin")
+        user = user_repository.get("admin")
         assert user.is_active is True
         assert user.is_superuser is True
         assert user.email == "admin@example.com"
         assert PasswordManager().verify_password(valid_password, user.password_hash)
 
     def test_second_run_fails_without_replacing_the_user(
-        self, mediator, uow, valid_password
+        self, mediator, user_repository, valid_password
     ):
         self._create_admin(mediator, valid_password)
-        original = uow.user_repository.get("admin")
+        original = user_repository.get("admin")
 
         with pytest.raises(UserExists):
             self._create_admin(mediator, valid_password)
 
-        assert uow.user_repository.get("admin") is original
+        assert user_repository.get("admin") is original
 
-    def test_refuses_conflicting_username(self, mediator, uow, user, valid_password):
-        uow.user_repository.add(user)
+    def test_refuses_conflicting_username(
+        self, mediator, user_repository, user, valid_password
+    ):
+        user_repository.add(user)
 
         with pytest.raises(UserExists):
             self._create_admin(
@@ -233,9 +251,9 @@ class TestBootstrapAdmin:
             )
 
     def test_refuses_email_owned_by_another_user(
-        self, mediator, uow, user, valid_password
+        self, mediator, user_repository, user, valid_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
 
         with pytest.raises(UserEmailExists):
             self._create_admin(mediator, valid_password, email=user.email)
@@ -247,9 +265,9 @@ class TestBootstrapAdmin:
 
 class TestGenerateAuthToken:
     def test_generate_auth_token_and_get_username(
-        self, mediator, uow, user, valid_password, refresh_token_store
+        self, mediator, user_repository, user, valid_password, refresh_token_store
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = mediator.handle(
             GenerateAuthToken(
                 username=user.username,
@@ -265,9 +283,9 @@ class TestGenerateAuthToken:
         assert stored_refresh_token.username == user.username
 
     def test_inactive_user_not_allowed_to_generate_auth_token(
-        self, mediator, uow, deactivated_user, valid_password
+        self, mediator, user_repository, deactivated_user, valid_password
     ):
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         command = GenerateAuthToken(
             username=deactivated_user.username,
             password=valid_password,
@@ -277,9 +295,9 @@ class TestGenerateAuthToken:
             mediator.handle(command)
 
     def test_generate_auth_token_ignoring_username_case(
-        self, mediator, uow, user, valid_password
+        self, mediator, user_repository, user, valid_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = mediator.handle(
             GenerateAuthToken(
                 username=f"  {user.username.upper()}  ",
@@ -299,8 +317,8 @@ class TestGenerateAuthToken:
                 )
             )
 
-    def test_generate_auth_token_wrong_password(self, mediator, uow, user):
-        uow.user_repository.add(user)
+    def test_generate_auth_token_wrong_password(self, mediator, user_repository, user):
+        user_repository.add(user)
         with pytest.raises(PasswordVerificationError):
             mediator.handle(
                 GenerateAuthToken(
@@ -310,10 +328,10 @@ class TestGenerateAuthToken:
             )
 
     def test_login_does_not_log_password(
-        self, caplog, mediator, uow, user, valid_password
+        self, caplog, mediator, user_repository, user, valid_password
     ):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(user)
+        user_repository.add(user)
 
         mediator.handle(
             GenerateAuthToken(
@@ -327,9 +345,9 @@ class TestGenerateAuthToken:
 
 class TestRefreshAccessToken:
     def test_refresh_access_token(
-        self, mediator, uow, user, valid_password, refresh_token_store
+        self, mediator, user_repository, user, valid_password, refresh_token_store
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         old_token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
         )
@@ -352,9 +370,9 @@ class TestRefreshAccessToken:
         assert not new_refresh_token.is_revoked()
 
     def test_refresh_access_token_rotates_pair_once(
-        self, mediator, uow, user, valid_password
+        self, mediator, user_repository, user, valid_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
         )
@@ -368,7 +386,7 @@ class TestRefreshAccessToken:
             mediator.handle(RefreshAccessToken(refresh_token="unknown-token"))
 
     def test_refresh_access_token_with_expired_token(
-        self, mediator, uow, user, refresh_token_store
+        self, mediator, user_repository, user, refresh_token_store
     ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
@@ -376,13 +394,13 @@ class TestRefreshAccessToken:
             token="expired-token",
             expires_in=-datetime.timedelta(days=1),
         )
-        uow.user_repository.add(user)
+        user_repository.add(user)
 
         with pytest.raises(TokenException):
             mediator.handle(RefreshAccessToken(refresh_token="expired-token"))
 
     def test_refresh_access_token_of_inactive_user(
-        self, mediator, uow, deactivated_user, refresh_token_store
+        self, mediator, user_repository, deactivated_user, refresh_token_store
     ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
@@ -390,13 +408,13 @@ class TestRefreshAccessToken:
             token="deactivated-user-token",
             expires_in=datetime.timedelta(days=1),
         )
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
 
         with pytest.raises(TokenException):
             mediator.handle(RefreshAccessToken(refresh_token="deactivated-user-token"))
 
     def test_refresh_access_token_of_inactive_user_with_revoked_token(
-        self, mediator, uow, deactivated_user, refresh_token_store
+        self, mediator, user_repository, deactivated_user, refresh_token_store
     ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
@@ -404,7 +422,7 @@ class TestRefreshAccessToken:
             token="revoked-token",
             expires_in=datetime.timedelta(days=1),
         )
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         refresh_token_store.revoke(
             RefreshTokenService.hash_token("revoked-token"),
             revoked_at=datetime.datetime.now(datetime.UTC),
@@ -414,7 +432,7 @@ class TestRefreshAccessToken:
             mediator.handle(RefreshAccessToken(refresh_token="revoked-token"))
 
     def test_refresh_access_token_of_deleted_user(
-        self, mediator, uow, refresh_token_store
+        self, mediator, user_repository, refresh_token_store
     ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
@@ -429,9 +447,9 @@ class TestRefreshAccessToken:
 
 class TestRevokeRefreshToken:
     def test_revoke_refresh_token(
-        self, mediator, uow, user, valid_password, refresh_token_store
+        self, mediator, user_repository, user, valid_password, refresh_token_store
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
         )
@@ -445,9 +463,9 @@ class TestRevokeRefreshToken:
         assert stored_token.is_revoked()
 
     def test_revoke_refresh_token_is_idempotent(
-        self, mediator, uow, user, valid_password, refresh_token_store
+        self, mediator, user_repository, user, valid_password, refresh_token_store
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
         )
@@ -463,7 +481,7 @@ class TestRevokeRefreshToken:
         mediator.handle(RevokeRefreshToken(refresh_token="unknown-token"))
 
     def test_revoke_expired_refresh_token(
-        self, mediator, uow, user, refresh_token_store
+        self, mediator, user_repository, user, refresh_token_store
     ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
@@ -480,9 +498,9 @@ class TestRevokeRefreshToken:
         assert stored_token.is_revoked()
 
     def test_revoke_refresh_token_revokes_only_supplied_session(
-        self, mediator, uow, user, valid_password, refresh_token_store
+        self, mediator, user_repository, user, valid_password, refresh_token_store
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         first_token_pair = mediator.handle(
             GenerateAuthToken(username=user.username, password=valid_password)
         )
@@ -502,8 +520,10 @@ class TestRevokeRefreshToken:
 
 
 class TestChangePassword:
-    def test_change_password_by_admin(self, mediator, uow, user, valid_new_password):
-        uow.user_repository.add(user)
+    def test_change_password_by_admin(
+        self, mediator, user_repository, user, valid_new_password
+    ):
+        user_repository.add(user)
         old_password_hash = user.password_hash
         command = ChangePasswordWithoutOldPassword(
             username=user.username,
@@ -515,9 +535,9 @@ class TestChangePassword:
         assert user.password_hash != old_password_hash
 
     def test_change_password_by_user(
-        self, mediator, uow, user, valid_password, valid_new_password
+        self, mediator, user_repository, user, valid_password, valid_new_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         old_password_hash = user.password_hash
         command = ChangePasswordWithOldPassword(
             username=user.username,
@@ -532,13 +552,13 @@ class TestChangePassword:
     def test_change_password_by_admin_revokes_all_refresh_tokens(
         self,
         mediator,
-        uow,
+        user_repository,
         user,
         valid_password,
         valid_new_password,
         refresh_token_store,
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         first_token_pair = _issue_token_pair(mediator, user.username, valid_password)
         second_token_pair = _issue_token_pair(mediator, user.username, valid_password)
 
@@ -559,13 +579,13 @@ class TestChangePassword:
     def test_change_password_by_user_revokes_all_refresh_tokens(
         self,
         mediator,
-        uow,
+        user_repository,
         user,
         valid_password,
         valid_new_password,
         refresh_token_store,
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         first_token_pair = _issue_token_pair(mediator, user.username, valid_password)
         second_token_pair = _issue_token_pair(mediator, user.username, valid_password)
 
@@ -587,15 +607,15 @@ class TestChangePassword:
     def test_change_password_revokes_only_target_user_tokens(
         self,
         mediator,
-        uow,
+        user_repository,
         user,
         second_user,
         valid_password,
         valid_new_password,
         refresh_token_store,
     ):
-        uow.user_repository.add(user)
-        uow.user_repository.add(second_user)
+        user_repository.add(user)
+        user_repository.add(second_user)
         target_token_pair = _issue_token_pair(mediator, user.username, valid_password)
         other_token_pair = _issue_token_pair(
             mediator, second_user.username, valid_password
@@ -621,14 +641,14 @@ class TestChangePassword:
     def test_failed_password_change_does_not_revoke_tokens(
         self,
         mediator,
-        uow,
+        user_repository,
         user,
         invalid_password,
         valid_password,
         valid_new_password,
         refresh_token_store,
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = _issue_token_pair(mediator, user.username, valid_password)
 
         with pytest.raises(PasswordVerificationError):
@@ -649,13 +669,13 @@ class TestChangePassword:
     def test_invalid_new_password_does_not_revoke_tokens(
         self,
         mediator,
-        uow,
+        user_repository,
         user,
         invalid_password,
         valid_password,
         refresh_token_store,
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         token_pair = _issue_token_pair(mediator, user.username, valid_password)
 
         with pytest.raises(PasswordValidationError):
@@ -690,9 +710,9 @@ class TestChangePassword:
                 mediator.handle(command)
 
     def test_change_password_wrong_old_password(
-        self, mediator, uow, user, invalid_password, valid_new_password
+        self, mediator, user_repository, user, invalid_password, valid_new_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         command = ChangePasswordWithOldPassword(
             username=user.username,
             new_password=valid_new_password,
@@ -703,9 +723,9 @@ class TestChangePassword:
             mediator.handle(command)
 
     def test_change_password_invalid_password(
-        self, mediator, uow, user, invalid_password, valid_password
+        self, mediator, user_repository, user, invalid_password, valid_password
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         command_for_admin = ChangePasswordWithoutOldPassword(
             username=user.username,
             new_password=invalid_password,
@@ -722,8 +742,8 @@ class TestChangePassword:
 
 
 class TestChangeEmail:
-    def test_update_email(self, mediator, uow, user, new_email):
-        uow.user_repository.add(user)
+    def test_update_email(self, mediator, user_repository, user, new_email):
+        user_repository.add(user)
         mediator.handle(ChangeEmail(username=user.username, new_email=new_email))
         assert user.email == new_email
 
@@ -733,31 +753,33 @@ class TestChangeEmail:
                 ChangeEmail(username="non-existing-user", new_email=new_email)
             )
 
-    def test_update_email_canonicalizes(self, mediator, uow, user):
-        uow.user_repository.add(user)
+    def test_update_email_canonicalizes(self, mediator, user_repository, user):
+        user_repository.add(user)
         mediator.handle(
             ChangeEmail(username=user.username, new_email=" NEW@Example.COM ")
         )
         assert user.email == "new@example.com"
 
     def test_update_email_to_existing_email_ignoring_case(
-        self, mediator, uow, user, second_user
+        self, mediator, user_repository, user, second_user
     ):
-        uow.user_repository.add(user)
-        uow.user_repository.add(second_user)
+        user_repository.add(user)
+        user_repository.add(second_user)
         with pytest.raises(UserEmailExists):
             mediator.handle(
                 ChangeEmail(username=user.username, new_email="SECONDUSER@example.com")
             )
 
-    def test_update_email_to_own_email_ignoring_case(self, mediator, uow, user, email):
-        uow.user_repository.add(user)
+    def test_update_email_to_own_email_ignoring_case(
+        self, mediator, user_repository, user, email
+    ):
+        user_repository.add(user)
         mediator.handle(ChangeEmail(username=user.username, new_email=email.upper()))
         assert user.email == email
 
     @pytest.mark.parametrize("invalid_email", ["", "not-an-email", "user@"])
-    def test_update_email_invalid(self, mediator, uow, user, invalid_email):
-        uow.user_repository.add(user)
+    def test_update_email_invalid(self, mediator, user_repository, user, invalid_email):
+        user_repository.add(user)
         original_email = user.email
 
         with pytest.raises(InvalidEmail):
@@ -770,9 +792,9 @@ class TestChangeEmail:
 
 class TestRequestEmailChange:
     def test_request_email_change(
-        self, mediator, uow, user, new_email, email_change_code_storage
+        self, mediator, user_repository, user, new_email, email_change_code_storage
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
 
         mediator.handle(
             RequestEmailChange(
@@ -786,10 +808,10 @@ class TestRequestEmailChange:
         assert user.email != new_email
 
     def test_request_email_change_to_existing_email(
-        self, mediator, uow, user, second_user, email_change_code_storage
+        self, mediator, user_repository, user, second_user, email_change_code_storage
     ):
-        uow.user_repository.add(user)
-        uow.user_repository.add(second_user)
+        user_repository.add(user)
+        user_repository.add(second_user)
 
         with pytest.raises(UserEmailExists):
             mediator.handle(
@@ -799,9 +821,9 @@ class TestRequestEmailChange:
         assert email_change_code_storage.get(user.username) is None
 
     def test_request_email_change_invalid_email(
-        self, mediator, uow, user, email_change_code_storage
+        self, mediator, user_repository, user, email_change_code_storage
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
 
         with pytest.raises(InvalidEmail):
             mediator.handle(
@@ -820,9 +842,9 @@ class TestConfirmEmailChange:
         return pending.code
 
     def test_confirm_email_change(
-        self, mediator, uow, user, new_email, email_change_code_storage
+        self, mediator, user_repository, user, new_email, email_change_code_storage
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         code = self._request_email_change_code(
             mediator, email_change_code_storage, user, new_email
         )
@@ -833,9 +855,9 @@ class TestConfirmEmailChange:
         assert email_change_code_storage.get(user.username) is None
 
     def test_confirm_email_change_with_wrong_code(
-        self, mediator, uow, user, new_email, email_change_code_storage
+        self, mediator, user_repository, user, new_email, email_change_code_storage
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         self._request_email_change_code(
             mediator, email_change_code_storage, user, new_email
         )
@@ -848,22 +870,30 @@ class TestConfirmEmailChange:
         assert user.email != new_email
         assert email_change_code_storage.get(user.username) is not None
 
-    def test_confirm_email_change_without_request(self, mediator, uow, user):
-        uow.user_repository.add(user)
+    def test_confirm_email_change_without_request(
+        self, mediator, user_repository, user
+    ):
+        user_repository.add(user)
 
         with pytest.raises(CodeVerificationError):
             mediator.handle(ConfirmEmailChange(username=user.username, code="12345678"))
 
     def test_confirm_email_change_when_email_is_taken(
-        self, mediator, uow, user, second_user, new_email, email_change_code_storage
+        self,
+        mediator,
+        user_repository,
+        user,
+        second_user,
+        new_email,
+        email_change_code_storage,
     ):
-        uow.user_repository.add(user)
+        user_repository.add(user)
         code = self._request_email_change_code(
             mediator, email_change_code_storage, user, new_email
         )
 
         second_user.email = Email(new_email)
-        uow.user_repository.add(second_user)
+        user_repository.add(second_user)
 
         with pytest.raises(UserEmailExists):
             mediator.handle(ConfirmEmailChange(username=user.username, code=code))
@@ -872,8 +902,8 @@ class TestConfirmEmailChange:
 
 
 class TestActivateUser:
-    def test_activate_user(self, mediator, uow, deactivated_user):
-        uow.user_repository.add(deactivated_user)
+    def test_activate_user(self, mediator, user_repository, deactivated_user):
+        user_repository.add(deactivated_user)
         mediator.handle(ActivateUser(username=deactivated_user.username))
         assert deactivated_user.is_active is True
 
@@ -881,8 +911,10 @@ class TestActivateUser:
         with pytest.raises(UserNotFound):
             mediator.handle(ActivateUser(username="non-existing-user"))
 
-    def test_activate_already_active_user(self, mediator, uow, activated_user):
-        uow.user_repository.add(activated_user)
+    def test_activate_already_active_user(
+        self, mediator, user_repository, activated_user
+    ):
+        user_repository.add(activated_user)
         with pytest.raises(UserAlreadyActive):
             mediator.handle(ActivateUser(username=activated_user.username))
 
@@ -899,12 +931,12 @@ class TestActivateUserWithToken:
     def test_activate_user_with_token(
         self,
         mediator,
-        uow,
+        user_repository,
         deactivated_user,
         activation_token_storage,
         refresh_token_store,
     ):
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         token = self._create_token(deactivated_user, activation_token_storage)
 
         token_pair = mediator.handle(
@@ -926,11 +958,11 @@ class TestActivateUserWithToken:
     def test_activation_succeeds_when_token_cleanup_fails(
         self,
         mediator,
-        uow,
+        user_repository,
         deactivated_user,
         activation_token_storage,
     ):
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         token = self._create_token(deactivated_user, activation_token_storage)
         activation_token_storage.delete_error = RuntimeError("storage unavailable")
 
@@ -942,8 +974,8 @@ class TestActivateUserWithToken:
         assert token_pair.access_token
         assert token_pair.refresh_token
 
-    def test_wrong_token(self, mediator, uow, deactivated_user):
-        uow.user_repository.add(deactivated_user)
+    def test_wrong_token(self, mediator, user_repository, deactivated_user):
+        user_repository.add(deactivated_user)
 
         with pytest.raises(ActivationTokenVerificationError):
             mediator.handle(
@@ -955,11 +987,11 @@ class TestActivateUserWithToken:
     def test_already_active_user(
         self,
         mediator,
-        uow,
+        user_repository,
         activated_user,
         activation_token_storage,
     ):
-        uow.user_repository.add(activated_user)
+        user_repository.add(activated_user)
         token = self._create_token(activated_user, activation_token_storage)
 
         with pytest.raises(UserAlreadyActive):
@@ -973,12 +1005,12 @@ class TestResendActivationToken:
         self,
         caplog,
         mediator,
-        uow,
+        user_repository,
         deactivated_user,
         activation_token_storage,
     ):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
 
         mediator.handle(ResendActivationToken(username=deactivated_user.username))
 
@@ -991,9 +1023,9 @@ class TestResendActivationToken:
         )
 
     def test_resend_activation_token_replaces_previous_token(
-        self, mediator, uow, deactivated_user, activation_token_storage
+        self, mediator, user_repository, deactivated_user, activation_token_storage
     ):
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         activation_token_storage.save_activation_token(
             username=deactivated_user.username, token="old-token"
         )
@@ -1005,10 +1037,15 @@ class TestResendActivationToken:
         assert token != "old-token"
 
     def test_resend_activation_token_respects_cooldown(
-        self, caplog, mediator, uow, deactivated_user, activation_token_storage
+        self,
+        caplog,
+        mediator,
+        user_repository,
+        deactivated_user,
+        activation_token_storage,
     ):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         mediator.handle(ResendActivationToken(username=deactivated_user.username))
         first_token = activation_token_storage.get_activation_token(
             deactivated_user.username
@@ -1024,10 +1061,15 @@ class TestResendActivationToken:
         )
 
     def test_resend_activation_token_cooldown_ignores_case(
-        self, caplog, mediator, uow, deactivated_user, activation_token_storage
+        self,
+        caplog,
+        mediator,
+        user_repository,
+        deactivated_user,
+        activation_token_storage,
     ):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         mediator.handle(ResendActivationToken(username=deactivated_user.username))
         caplog.clear()
 
@@ -1038,10 +1080,15 @@ class TestResendActivationToken:
         assert "Fake email notificator" not in caplog.text
 
     def test_resend_activation_token_after_cooldown_expires(
-        self, caplog, mediator, uow, deactivated_user, activation_token_storage
+        self,
+        caplog,
+        mediator,
+        user_repository,
+        deactivated_user,
+        activation_token_storage,
     ):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
         mediator.handle(ResendActivationToken(username=deactivated_user.username))
         first_token = activation_token_storage.get_activation_token(
             deactivated_user.username
@@ -1065,10 +1112,15 @@ class TestResendActivationToken:
         assert "Fake email notificator" not in caplog.text
 
     def test_resend_activation_token_already_active(
-        self, caplog, mediator, uow, activated_user, activation_token_storage
+        self,
+        caplog,
+        mediator,
+        user_repository,
+        activated_user,
+        activation_token_storage,
     ):
         caplog.set_level(logging.INFO)
-        uow.user_repository.add(activated_user)
+        user_repository.add(activated_user)
 
         mediator.handle(ResendActivationToken(username=activated_user.username))
 
@@ -1080,15 +1132,20 @@ class TestResendActivationToken:
 
 
 class TestDeactivateUser:
-    def test_deactivate_user(self, mediator, uow, activated_user):
-        uow.user_repository.add(activated_user)
+    def test_deactivate_user(self, mediator, user_repository, activated_user):
+        user_repository.add(activated_user)
         mediator.handle(DeactivateUser(username=activated_user.username))
         assert activated_user.is_active is False
 
     def test_deactivate_user_revokes_all_refresh_tokens(
-        self, mediator, uow, activated_user, valid_password, refresh_token_store
+        self,
+        mediator,
+        user_repository,
+        activated_user,
+        valid_password,
+        refresh_token_store,
     ):
-        uow.user_repository.add(activated_user)
+        user_repository.add(activated_user)
         first_token_pair = _issue_token_pair(
             mediator, activated_user.username, valid_password
         )
@@ -1106,7 +1163,7 @@ class TestDeactivateUser:
         )
 
     def test_deactivate_non_active_user_does_not_revoke_tokens(
-        self, mediator, uow, deactivated_user, refresh_token_store
+        self, mediator, user_repository, deactivated_user, refresh_token_store
     ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
@@ -1114,7 +1171,7 @@ class TestDeactivateUser:
             token="inactive-user-token",
             expires_in=datetime.timedelta(days=1),
         )
-        uow.user_repository.add(deactivated_user)
+        user_repository.add(deactivated_user)
 
         with pytest.raises(UserAlreadyDeactivated):
             mediator.handle(DeactivateUser(username=deactivated_user.username))
@@ -1129,19 +1186,23 @@ class TestDeactivateUser:
         with pytest.raises(UserNotFound):
             mediator.handle(DeactivateUser(username="non-existing-user"))
 
-    def test_deactivate_non_active_user(self, mediator, uow, deactivated_user):
-        uow.user_repository.add(deactivated_user)
+    def test_deactivate_non_active_user(
+        self, mediator, user_repository, deactivated_user
+    ):
+        user_repository.add(deactivated_user)
         with pytest.raises(UserAlreadyDeactivated):
             mediator.handle(DeactivateUser(username=deactivated_user.username))
 
-    def test_deactivate_superuser(self, mediator, uow, admin_user, refresh_token_store):
+    def test_deactivate_superuser(
+        self, mediator, user_repository, admin_user, refresh_token_store
+    ):
         _store_refresh_token(
             refresh_token_store=refresh_token_store,
             username=admin_user.username,
             token="admin-user-token",
             expires_in=datetime.timedelta(days=1),
         )
-        uow.user_repository.add(admin_user)
+        user_repository.add(admin_user)
 
         with pytest.raises(SuperuserCannotBeDeactivated):
             mediator.handle(DeactivateUser(username=admin_user.username))

@@ -12,6 +12,7 @@ from src.modules.users.ports.activation_token_storage import (
     ActivationTokenStorage,
 )
 from src.modules.users.ports.notificator import Notificator
+from src.modules.users.ports.user_repository import UserRepository
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.events import DomainEvent
 
@@ -19,11 +20,12 @@ from src.shared.domain.events import DomainEvent
 def handle_user_created(
     event: UserCreated,
     uow: FromDishka[UnitOfWork],
+    user_repository: FromDishka[UserRepository],
     notificator: FromDishka[Notificator],
     activation_token_storage: FromDishka[ActivationTokenStorage],
 ):
     with uow:
-        user = uow.user_repository.get_readonly(event.username)
+        user = user_repository.get_readonly(event.username)
     if not user.is_active:
         send_new_activation_token(
             user=user,

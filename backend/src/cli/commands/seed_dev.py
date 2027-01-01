@@ -11,6 +11,7 @@ from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.domain.email import Email
 from src.modules.users.domain.exceptions import UserExists
 from src.modules.users.domain.model import User
+from src.modules.users.ports.user_repository import UserRepository
 from src.modules.wishlists.domain.model import (
     MeasurementUnit,
     Priority,
@@ -18,6 +19,7 @@ from src.modules.wishlists.domain.model import (
     WishlistItem,
 )
 from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.username import Username
 
@@ -72,6 +74,8 @@ def _account_usernames(user_count: int) -> list[str]:
 
 def _seed_development_data(
     uow: UnitOfWork,
+    user_repository: UserRepository,
+    wishlist_repository: WishlistRepository,
     password_manager: PasswordManager,
     user_count: int,
 ) -> None:
@@ -81,7 +85,8 @@ def _seed_development_data(
     with uow:
         for username in _account_usernames(user_count):
             _create_account_if_missing(
-                uow=uow,
+                user_repository=user_repository,
+                wishlist_repository=wishlist_repository,
                 username=username,
                 is_superuser=username == DEV_ADMIN_USERNAME,
                 password_hash=password_hash,
@@ -91,13 +96,14 @@ def _seed_development_data(
 
 def _create_account_if_missing(
     *,
-    uow: UnitOfWork,
+    user_repository: UserRepository,
+    wishlist_repository: WishlistRepository,
     username: str,
     is_superuser: bool,
     password_hash: str,
 ) -> None:
     try:
-        uow.user_repository.assert_user_does_not_exist(username)
+        user_repository.assert_user_does_not_exist(username)
     except UserExists:
         return
 
@@ -108,11 +114,11 @@ def _create_account_if_missing(
         is_active=True,
         is_superuser=is_superuser,
     )
-    uow.user_repository.add(user)
+    user_repository.add(user)
 
     wishlist_names = random.sample(WISHLIST_NAMES, k=random.randint(1, 3))
     for index, name in enumerate(wishlist_names):
-        uow.wishlist_repository.add(
+        wishlist_repository.add(
             _build_wishlist(user=user, name=name, is_primary=index == 0)
         )
 
@@ -168,6 +174,8 @@ def seed_dev_command(
         with command_scope() as container:
             _seed_development_data(
                 uow=container.get(UnitOfWork),
+                user_repository=container.get(UserRepository),
+                wishlist_repository=container.get(WishlistRepository),
                 password_manager=container.get(PasswordManager),
                 user_count=user_count,
             )

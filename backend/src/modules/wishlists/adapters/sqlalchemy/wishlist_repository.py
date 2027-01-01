@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session, selectinload
 from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.domain.model import Wishlist
 from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
+from src.shared.application.uow import UnitOfWork
 
 
 class SQLAlchemyWishlistRepository(WishlistRepository):
-    def __init__(self, session: Session):
-        super().__init__()
+    def __init__(self, session: Session, uow: UnitOfWork):
+        super().__init__(uow)
         self.session = session
 
     def _wishlists_query(self):

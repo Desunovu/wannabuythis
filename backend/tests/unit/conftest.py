@@ -7,8 +7,9 @@ from src.modules.users.ports.activation_token_storage import (
 )
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.modules.users.ports.user_repository import UserRepository
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.shared.application.mediator import Mediator
-from src.shared.application.uow import UnitOfWork
 from tests.di.container import create_unit_test_container
 from tests.fakes import FakeActivationTokenStorage
 
@@ -32,8 +33,13 @@ def mediator(unit_test_request_container) -> Mediator:
 
 
 @pytest.fixture
-def uow(unit_test_request_container) -> UnitOfWork:
-    return unit_test_request_container.get(UnitOfWork)
+def user_repository(unit_test_request_container) -> UserRepository:
+    return unit_test_request_container.get(UserRepository)
+
+
+@pytest.fixture
+def wishlist_repository(unit_test_request_container) -> WishlistRepository:
+    return unit_test_request_container.get(WishlistRepository)
 
 
 @pytest.fixture

@@ -7,7 +7,9 @@ from src.infrastructure.database.sqlalchemy.orm import (
 )
 from src.infrastructure.entrypoints.fastapi.app import create_app
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.modules.users.ports.user_repository import UserRepository
 from src.modules.wishlists.domain.model import Wishlist
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.shared.application.uow import UnitOfWork
 from src.shared.infrastructure.fastapi.limiter import limiter
 from tests.di.container import create_integration_test_container
@@ -34,6 +36,16 @@ def sqlalchemy_uow(integration_test_container) -> UnitOfWork:
 
 
 @pytest.fixture
+def user_repository(integration_test_container) -> UserRepository:
+    return integration_test_container.get(UserRepository)
+
+
+@pytest.fixture
+def wishlist_repository(integration_test_container) -> WishlistRepository:
+    return integration_test_container.get(WishlistRepository)
+
+
+@pytest.fixture
 def refresh_token_store(integration_test_container) -> RefreshTokenStore:
     return integration_test_container.get(RefreshTokenStore)
 
@@ -55,11 +67,13 @@ def fresh_db_session(integration_test_container) -> Session:
 
 
 @pytest.fixture
-def persisted_wishlist(sqlalchemy_uow, user, populated_wishlist) -> Wishlist:
+def persisted_wishlist(
+    sqlalchemy_uow, user_repository, wishlist_repository, user, populated_wishlist
+) -> Wishlist:
     """A populated wishlist stored in the test database."""
     with sqlalchemy_uow:
-        sqlalchemy_uow.user_repository.add(user)
-        sqlalchemy_uow.wishlist_repository.add(populated_wishlist)
+        user_repository.add(user)
+        wishlist_repository.add(populated_wishlist)
         sqlalchemy_uow.commit()
     return populated_wishlist
 

@@ -44,6 +44,7 @@ from src.modules.users.ports.activation_token_storage import (
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.modules.users.ports.user_repository import UserRepository
 from src.shared.application.commands import Command
 from src.shared.application.uow import UnitOfWork
 from src.shared.domain.username import Username, normalize_username
@@ -56,12 +57,13 @@ def handle_create_user(
     command: CreateUser,
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
         username = Username(command.username)
-        uow.user_repository.assert_user_does_not_exist(username)
+        user_repository.assert_user_does_not_exist(username)
         email = Email(command.email)
-        uow.user_repository.assert_email_does_not_exist(email)
+        user_repository.assert_email_does_not_exist(email)
         password_manager.assert_password_valid(
             command.password, user_inputs=[username, email]
         )
@@ -72,7 +74,7 @@ def handle_create_user(
             email=email,
             password_hash=password_manager.hash_password(command.password),
         )
-        uow.user_repository.add(user)
+        user_repository.add(user)
 
         uow.commit()
 
@@ -81,14 +83,15 @@ def handle_bootstrap_admin(
     command: BootstrapAdmin,
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
+    user_repository: FromDishka[UserRepository],
 ):
     """Create the first superuser; fails if the user already exists."""
     username = Username(command.username)
     email = Email(command.email)
 
     with uow:
-        uow.user_repository.assert_user_does_not_exist(username)
-        uow.user_repository.assert_email_does_not_exist(email)
+        user_repository.assert_user_does_not_exist(username)
+        user_repository.assert_email_does_not_exist(email)
         validate_username(username, allow_forbidden_names=True)
 
         password_manager.assert_password_valid(
@@ -102,7 +105,7 @@ def handle_bootstrap_admin(
             is_active=True,
             is_superuser=True,
         )
-        uow.user_repository.add(user)
+        user_repository.add(user)
         uow.commit()
 
 
@@ -112,9 +115,10 @@ def handle_generate_auth_token(
     password_manager: FromDishka[PasswordManager],
     refresh_token_service: FromDishka[RefreshTokenService],
     refresh_token_store: FromDishka[RefreshTokenStore],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
-        user = uow.user_repository.get_active_user(command.username)
+        user = user_repository.get_active_user(command.username)
         password_manager.assert_passwords_match(command.password, user.password_hash)
         token_pair = handler_utils.issue_token_pair(
             user=user,
@@ -131,6 +135,7 @@ def handle_refresh_access_token(
     uow: FromDishka[UnitOfWork],
     refresh_token_service: FromDishka[RefreshTokenService],
     refresh_token_store: FromDishka[RefreshTokenStore],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
         now = datetime.datetime.now(datetime.UTC)
@@ -144,7 +149,7 @@ def handle_refresh_access_token(
             raise TokenException("Invalid refresh token")
 
         try:
-            user = uow.user_repository.get_active_user(stored_refresh_token.username)
+            user = user_repository.get_active_user(stored_refresh_token.username)
         except (UserNotFound, UserNotActive) as exc:
             raise TokenException("Invalid refresh token") from exc
 
@@ -180,9 +185,10 @@ def handle_change_password_without_old_password(
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
     refresh_token_store: FromDishka[RefreshTokenStore],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
-        user = uow.user_repository.get(command.username)
+        user = user_repository.get(command.username)
         handler_utils.change_user_password(
             user=user,
             password_manager=password_manager,
@@ -200,9 +206,10 @@ def handle_change_password_with_old_password(
     uow: FromDishka[UnitOfWork],
     password_manager: FromDishka[PasswordManager],
     refresh_token_store: FromDishka[RefreshTokenStore],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
-        user = uow.user_repository.get(command.username)
+        user = user_repository.get(command.username)
         password_manager.assert_passwords_match(
             command.old_password, user.password_hash
         )
@@ -218,12 +225,16 @@ def handle_change_password_with_old_password(
         uow.commit()
 
 
-def handle_change_user_email(command: ChangeEmail, uow: FromDishka[UnitOfWork]):
+def handle_change_user_email(
+    command: ChangeEmail,
+    uow: FromDishka[UnitOfWork],
+    user_repository: FromDishka[UserRepository],
+):
     with uow:
-        user = uow.user_repository.get(command.username)
+        user = user_repository.get(command.username)
         new_email = Email(command.new_email)
         if new_email != user.email:
-            uow.user_repository.assert_email_does_not_exist(new_email)
+            user_repository.assert_email_does_not_exist(new_email)
         user.change_email(new_email)
         uow.commit()
 
@@ -233,13 +244,14 @@ def handle_request_email_change(
     uow: FromDishka[UnitOfWork],
     notificator: FromDishka[Notificator],
     email_change_code_storage: FromDishka[EmailChangeCodeStorage],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
-        user = uow.user_repository.get_readonly(command.username)
+        user = user_repository.get_readonly(command.username)
         new_email = Email(command.new_email)
         if new_email == user.email:
             return
-        uow.user_repository.assert_email_does_not_exist(new_email)
+        user_repository.assert_email_does_not_exist(new_email)
 
     code = generate_verification_code()
     email_change_code_storage.save(
@@ -256,6 +268,7 @@ def handle_confirm_email_change(
     command: ConfirmEmailChange,
     uow: FromDishka[UnitOfWork],
     email_change_code_storage: FromDishka[EmailChangeCodeStorage],
+    user_repository: FromDishka[UserRepository],
 ):
     username = normalize_username(command.username)
     pending = email_change_code_storage.get(username)
@@ -264,18 +277,22 @@ def handle_confirm_email_change(
 
     pending_email = Email(pending.new_email)
     with uow:
-        user = uow.user_repository.get(username)
+        user = user_repository.get(username)
         if pending_email != user.email:
-            uow.user_repository.assert_email_does_not_exist(pending_email)
+            user_repository.assert_email_does_not_exist(pending_email)
         user.change_email(pending_email)
         uow.commit()
 
     email_change_code_storage.delete(username=username)
 
 
-def handle_activate_user(command: ActivateUser, uow: FromDishka[UnitOfWork]):
+def handle_activate_user(
+    command: ActivateUser,
+    uow: FromDishka[UnitOfWork],
+    user_repository: FromDishka[UserRepository],
+):
     with uow:
-        user = uow.user_repository.get(command.username)
+        user = user_repository.get(command.username)
         user.activate()
         uow.commit()
 
@@ -286,6 +303,7 @@ def handle_activate_user_with_token(
     activation_token_storage: FromDishka[ActivationTokenStorage],
     refresh_token_service: FromDishka[RefreshTokenService],
     refresh_token_store: FromDishka[RefreshTokenStore],
+    user_repository: FromDishka[UserRepository],
 ):
     username = normalize_username(command.username)
     expected_token = activation_token_storage.get_activation_token(username)
@@ -295,7 +313,7 @@ def handle_activate_user_with_token(
         raise ActivationTokenVerificationError
 
     with uow:
-        user = uow.user_repository.get(username)
+        user = user_repository.get(username)
         user.activate()
         token_pair = handler_utils.issue_token_pair(
             user=user,
@@ -318,11 +336,12 @@ def handle_resend_activation_token(
     uow: FromDishka[UnitOfWork],
     notificator: FromDishka[Notificator],
     activation_token_storage: FromDishka[ActivationTokenStorage],
+    user_repository: FromDishka[UserRepository],
 ):
     username = normalize_username(command.username)
     with uow:
         try:
-            user = uow.user_repository.get_inactive_user(username)
+            user = user_repository.get_inactive_user(username)
         except (UserNotFound, UserActive):
             return
 
@@ -340,9 +359,10 @@ def handle_deactivate_user(
     command: DeactivateUser,
     uow: FromDishka[UnitOfWork],
     refresh_token_store: FromDishka[RefreshTokenStore],
+    user_repository: FromDishka[UserRepository],
 ):
     with uow:
-        user = uow.user_repository.get(command.username)
+        user = user_repository.get(command.username)
         user.deactivate()
         refresh_token_store.revoke_all_for_user(
             username=user.username,

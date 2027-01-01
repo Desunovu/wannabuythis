@@ -16,13 +16,13 @@ The production frontend is served as static files. The development Compose overl
 
 ## Backend request flow
 
-Write requests are validated by FastAPI schemas, converted to commands, and sent through the mediator to application handlers. Handlers load and change aggregates through their module repositories. A request-scoped Unit of Work commits or rolls back the SQLAlchemy transaction, then exposes newly raised domain events to the mediator. Event handling is currently in-process; durable outbox processing is planned.
+Write requests are validated by FastAPI schemas, converted to commands, and sent through the mediator to application handlers. Handlers receive their module repositories as explicit dependencies and load or change aggregates through them. Each repository registers itself with the request-scoped Unit of Work on creation; the Unit of Work commits or rolls back the SQLAlchemy transaction, then exposes newly raised domain events to the mediator. Event handling is currently in-process; durable outbox processing is planned.
 
 Read requests use storage-aware query functions that receive a SQLAlchemy `Session` directly. They do not go through aggregate repositories.
 
 ## Module boundaries
 
-The backend is a modular monolith: `users` and `wishlists` each own a business aggregate and its domain, application handlers, ports, queries, HTTP entrypoints, and adapters, but run in one API process and share one database. `shared` contains generic building blocks used by both modules; `infrastructure` assembles the application and provides framework and storage implementations.
+The backend is a modular monolith: `users` and `wishlists` each own a business aggregate and its domain, application handlers, ports, queries, HTTP entrypoints, and adapters, but run in one API process and share one database. `shared` contains generic building blocks used by both modules; `infrastructure` is the composition root that binds module ports to framework and storage adapters and wires request-scoped repositories, the Unit of Work, and the mediator.
 
 ORM models live beside their owning modules and are mapped to plain dataclass aggregates explicitly. This keeps domain objects independent of SQLAlchemy, at the cost of manual mapping code and duplicated field declarations.
 

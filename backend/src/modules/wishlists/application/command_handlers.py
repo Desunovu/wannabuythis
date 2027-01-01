@@ -26,6 +26,8 @@ from src.modules.wishlists.domain.model import (
     WishlistItem,
 )
 from src.modules.wishlists.domain.names import WishlistItemName, WishlistName
+from src.modules.wishlists.ports.owner_repository import OwnerRepository
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.shared.application.commands import Command
 from src.shared.application.uow import UnitOfWork
 
@@ -33,12 +35,14 @@ from src.shared.application.uow import UnitOfWork
 def handle_create_wishlist(
     command: CreateWishlist,
     uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
+    owner_repository: FromDishka[OwnerRepository],
 ):
     name = WishlistName(command.name)
     validate_wishlist_name(name)
 
     with uow:
-        owner = uow.user_repository.get_readonly(command.owner_username)
+        owner = owner_repository.get_readonly(command.owner_username)
         wishlist = Wishlist(
             uuid=uuid4(),
             owner_username=owner.username,
@@ -46,18 +50,20 @@ def handle_create_wishlist(
             items=[],
             is_public=command.is_public,
         )
-        uow.wishlist_repository.add(wishlist)
+        wishlist_repository.add(wishlist)
         uow.commit()
 
 
 def handle_change_wishlist_name(
-    command: ChangeWishlistName, uow: FromDishka[UnitOfWork]
+    command: ChangeWishlistName,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
 ):
     new_name = WishlistName(command.new_name)
     validate_wishlist_name(new_name)
 
     with uow:
-        wishlist = uow.wishlist_repository.get(command.uuid)
+        wishlist = wishlist_repository.get(command.uuid)
         wishlist.change_name(new_name)
         uow.commit()
 
@@ -65,13 +71,14 @@ def handle_change_wishlist_name(
 def handle_add_wishlist_item(
     command: AddWishlistItem,
     uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
 ):
     name = WishlistItemName(command.name)
     validate_wishlist_item_name(name)
     validate_item_quantity(command.quantity)
 
     with uow:
-        wishlist = uow.wishlist_repository.get(command.wishlist_uuid)
+        wishlist = wishlist_repository.get(command.wishlist_uuid)
         validate_items_count(wishlist.uuid, len(wishlist.items))
         item = WishlistItem(
             uuid=uuid4(),
@@ -86,51 +93,67 @@ def handle_add_wishlist_item(
 
 
 def handle_remove_wishlist_item(
-    command: RemoveWishlistItem, uow: FromDishka[UnitOfWork]
+    command: RemoveWishlistItem,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
 ):
     with uow:
-        wishlist = uow.wishlist_repository.get(command.wishlist_uuid)
+        wishlist = wishlist_repository.get(command.wishlist_uuid)
         wishlist.remove_item(command.item_uuid)
         uow.commit()
 
 
 def handle_mark_wishlist_item_as_purchased(
-    command: MarkWishlistItemAsPurchased, uow: FromDishka[UnitOfWork]
+    command: MarkWishlistItemAsPurchased,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
 ):
     with uow:
-        wishlist = uow.wishlist_repository.get(command.wishlist_uuid)
+        wishlist = wishlist_repository.get(command.wishlist_uuid)
         wishlist.mark_item_as_purchased(item_uuid=command.item_uuid)
         uow.commit()
 
 
 def handle_mark_wishlist_item_as_not_purchased(
-    command: MarkWishlistItemAsNotPurchased, uow: FromDishka[UnitOfWork]
+    command: MarkWishlistItemAsNotPurchased,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
 ):
     with uow:
-        wishlist = uow.wishlist_repository.get(command.wishlist_uuid)
+        wishlist = wishlist_repository.get(command.wishlist_uuid)
         wishlist.mark_item_as_not_purchased(item_uuid=command.item_uuid)
         uow.commit()
 
 
-def handle_archive_wishlist(command: ArchiveWishlist, uow: FromDishka[UnitOfWork]):
+def handle_archive_wishlist(
+    command: ArchiveWishlist,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
+):
     with uow:
-        wishlist = uow.wishlist_repository.get(command.uuid)
+        wishlist = wishlist_repository.get(command.uuid)
         wishlist.archive()
         uow.commit()
 
 
-def handle_unarchive_wishlist(command: UnarchiveWishlist, uow: FromDishka[UnitOfWork]):
+def handle_unarchive_wishlist(
+    command: UnarchiveWishlist,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
+):
     with uow:
-        wishlist = uow.wishlist_repository.get(command.uuid)
+        wishlist = wishlist_repository.get(command.uuid)
         wishlist.unarchive()
         uow.commit()
 
 
 def handle_change_wishlist_visibility(
-    command: ChangeWishlistVisibility, uow: FromDishka[UnitOfWork]
+    command: ChangeWishlistVisibility,
+    uow: FromDishka[UnitOfWork],
+    wishlist_repository: FromDishka[WishlistRepository],
 ):
     with uow:
-        wishlist = uow.wishlist_repository.get(command.uuid)
+        wishlist = wishlist_repository.get(command.uuid)
         wishlist.change_visibility(command.is_public)
         uow.commit()
 

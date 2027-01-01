@@ -4,13 +4,14 @@ from uuid import UUID
 from src.modules.wishlists.domain.exceptions import WishlistNotFound
 from src.modules.wishlists.domain.model import Wishlist
 from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
+from src.shared.application.uow import UnitOfWork
 
 
 class FakeWishlistRepository(WishlistRepository):
     """In-memory implementation for unit tests."""
 
-    def __init__(self, wishlists: Iterable[Wishlist] = ()):
-        super().__init__()
+    def __init__(self, uow: UnitOfWork, wishlists: Iterable[Wishlist] = ()):
+        super().__init__(uow)
         self._wishlists = {wishlist.uuid: wishlist for wishlist in wishlists}
 
     def _get(self, uuid: UUID, *, for_update: bool = True) -> Wishlist:

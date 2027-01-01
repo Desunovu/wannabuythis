@@ -1,5 +1,5 @@
 import redis
-from dishka import Provider, Scope, provide
+from dishka import Provider, Scope, alias, provide
 from sqlalchemy.orm import Session
 
 from src.config import settings
@@ -14,15 +14,36 @@ from src.modules.users.adapters.redis.email_change_code_storage import (
 from src.modules.users.adapters.sqlalchemy.refresh_token_store import (
     SQLAlchemyRefreshTokenStore,
 )
+from src.modules.users.adapters.sqlalchemy.user_repository import (
+    SQLAlchemyUserRepository,
+)
 from src.modules.users.application.password_manager import PasswordManager
 from src.modules.users.ports.activation_token_storage import ActivationTokenStorage
 from src.modules.users.ports.email_change_code_storage import EmailChangeCodeStorage
 from src.modules.users.ports.notificator import Notificator
 from src.modules.users.ports.refresh_token_store import RefreshTokenStore
+from src.modules.users.ports.user_repository import UserRepository
+from src.modules.wishlists.adapters.sqlalchemy.wishlist_repository import (
+    SQLAlchemyWishlistRepository,
+)
+from src.modules.wishlists.ports.owner_repository import OwnerRepository
+from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
 from src.shared.application.uow import UnitOfWork
 
 
 class InfrastructureProvider(Provider):
+    @provide(scope=Scope.REQUEST)
+    def get_user_repository(self, session: Session, uow: UnitOfWork) -> UserRepository:
+        return SQLAlchemyUserRepository(session, uow)
+
+    @provide(scope=Scope.REQUEST)
+    def get_wishlist_repository(
+        self, session: Session, uow: UnitOfWork
+    ) -> WishlistRepository:
+        return SQLAlchemyWishlistRepository(session, uow)
+
+    owner_repository = alias(source=UserRepository, provides=OwnerRepository)
+
     @provide(scope=Scope.REQUEST)
     def get_uow(self, session: Session) -> UnitOfWork:
         return SQLAlchemyUnitOfWork(session)

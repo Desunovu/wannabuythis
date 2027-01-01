@@ -1,23 +1,21 @@
 import abc
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from src.shared.ports.repository import BaseRepository
 
-if TYPE_CHECKING:
-    from src.modules.users.ports.user_repository import UserRepository
-    from src.modules.wishlists.ports.wishlist_repository import WishlistRepository
-
 
 class UnitOfWork(abc.ABC):
-    user_repository: "UserRepository"
-    wishlist_repository: "WishlistRepository"
+    def __init__(self):
+        self._repositories: list[BaseRepository[Any]] = []
+
+    def register_repository(self, repository: BaseRepository[Any]) -> None:
+        self._repositories.append(repository)
 
     @property
-    @abc.abstractmethod
     def aggregate_repositories(self) -> Iterable[BaseRepository[Any]]:
         """Repositories whose aggregate events are collected."""
-        ...
+        return tuple(self._repositories)
 
     @abc.abstractmethod
     def _commit(self): ...
@@ -26,7 +24,7 @@ class UnitOfWork(abc.ABC):
         self._commit()
 
     def collect_new_events(self):
-        for repository in self.aggregate_repositories:
+        for repository in self._repositories:
             for aggregate in repository.tracked_aggregates():
                 while aggregate.events:
                     yield aggregate.events.pop(0)
